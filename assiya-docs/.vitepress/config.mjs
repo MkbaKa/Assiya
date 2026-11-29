@@ -34,7 +34,14 @@ export default defineConfig({
           { text: '这是什么？', link: '/content/guide/intro' },
           { text: '为物品添加属性', link: '/content/guide/quick-start' },
           { text: '命令', link: '/content/guide/commands' },
-          { text: 'PlaceholderAPI 变量', link: '/content/guide/placeholders' }
+          { text: 'PlaceholderAPI 变量', link: '/content/guide/placeholders' },
+          {
+            text: '从同类插件迁移',
+            collapsed: true,
+            items: [
+              { text: 'AttributePlus', link: '/content/guide/migrate/migrate-from-attributeplus' }
+            ]
+          }
         ]
       },
       {
@@ -101,7 +108,6 @@ export default defineConfig({
         text: '开发者 & 脚本编写',
         items: [
           { text: '属性 & 条件 & 读取组', link: '/content/dev/attribute-condition-reader' },
-          { text: '从 AttributePlus 迁移', link: '/content/dev/migrate-from-attributeplus' },
           { text: '触发器', link: '/content/dev/new-trigger' },
           { text: '对单个物品的解析', link: '/content/dev/item-reader' },
           { text: '原版属性操作', link: '/content/dev/vanilla-attribute' },

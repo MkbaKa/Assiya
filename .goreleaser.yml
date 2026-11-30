@@ -1,0 +1,33 @@
+version: 2
+project_name: Assiya
+
+# Gradle builds the plugins before GoReleaser runs.
+builds:
+  - skip: 'true'
+checksum:
+  disable: true
+changelog:
+  use: git
+  abbrev: 7
+  sort: asc
+  filters:
+    exclude:
+      - '^docs:'
+      - '^test:'
+      - 'fix typo'
+      - '^Merge (pull request|branch|remote-tracking)'
+release:
+  github:
+    owner: '{{ .Env.RELEASE_OWNER }}'
+    name: '{{ .Env.RELEASE_REPO }}'
+  name_template: 'Assiya {{ .Env.VERSION }}'
+  target_commitish: '{{ .FullCommit }}'
+  # The workflow sets this literal in a temporary config for each release.
+  prerelease: 'true'
+  make_latest: '{{ if eq .Env.PRERELEASE "true" }}false{{ else }}true{{ end }}'
+  use_existing_draft: true
+  replace_existing_artifacts: true
+  mode: replace
+  extra_files:
+    - glob: 'platform/bukkit/build/libs/Assiya-{{ .Env.VERSION }}.jar'
+    - glob: 'platform/bukkit/compact-attributeplus/build/libs/Assiya-AttributePlus-{{ .Env.AP_VERSION }}.jar'

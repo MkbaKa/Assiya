@@ -73,6 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@v6
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-java@v5
         with:
@@ -81,7 +82,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Build both plugins
         run: bash ./gradlew :platform:bukkit:shadowJar :platform:bukkit:compact-attributeplus:shadowJar --no-daemon --console=plain
-      - name: Publish GitHub Release
+      - name: Prepare GitHub Release
+        id: prepare
         uses: actions/github-script@v8
         env:
           VERSION: ${{ needs.version.outputs.version }}
@@ -90,13 +92,13 @@ jobs:
         with:
           script: |
             const fs = require('node:fs');
-            const path = require('node:path');
+            const { execFileSync } = require('node:child_process');
             const { VERSION, AP_VERSION } = process.env;
             const tag = `assiya-v${VERSION}`;
-            const artifacts = [
-              { directory: 'platform/bukkit/build/libs', name: `Assiya-${VERSION}.jar` },
-              { directory: 'platform/bukkit/compact-attributeplus/build/libs', name: `Assiya-AttributePlus-${AP_VERSION}.jar` },
-            ].map(artifact => ({ ...artifact, data: fs.readFileSync(path.join(artifact.directory, artifact.name)) }));
+            for (const file of [
+              `platform/bukkit/build/libs/Assiya-${VERSION}.jar`,
+              `platform/bukkit/compact-attributeplus/build/libs/Assiya-AttributePlus-${AP_VERSION}.jar`,
+            ]) fs.accessSync(file);
             const repo = context.repo;
             async function find(operation) {
               try { return (await operation()).data; }
@@ -112,37 +114,34 @@ jobs:
             }
             if (release && !release.draft) {
               core.notice(`Release ${tag} is already published for this commit. Leaving it unchanged.`);
+              core.setOutput('publish', 'false');
               await core.summary.addLink(`Assiya ${VERSION}`, release.html_url).write();
               return;
             }
-            const prerelease = process.env.PRERELEASE === 'true';
-            if (!release) {
-              release = (await github.rest.repos.createRelease({
-                ...repo,
-                tag_name: tag,
-                target_commitish: context.sha,
-                name: `Assiya ${VERSION}`,
-                body: `Assiya ${VERSION}\nAttributePlus compatibility plugin ${AP_VERSION}\n\nSource commit: ${context.sha}`,
-                generate_release_notes: true,
-                draft: true,
-                prerelease,
-              })).data;
-            }
-            const assets = await github.paginate(github.rest.repos.listReleaseAssets, { ...repo, release_id: release.id });
-            for (const artifact of artifacts) {
-              for (const asset of assets) {
-                if (asset.name === artifact.name) await github.rest.repos.deleteReleaseAsset({ ...repo, asset_id: asset.id });
-              }
-              await github.rest.repos.uploadReleaseAsset({
-                ...repo, release_id: release.id, name: artifact.name, data: artifact.data,
-                headers: { 'content-type': 'application/java-archive', 'content-length': artifact.data.length },
-              });
-            }
-            const published = await github.rest.repos.updateRelease({
-              ...repo, release_id: release.id, draft: false, prerelease,
-              make_latest: prerelease ? 'false' : 'true',
-            });
-            await core.summary.addLink(`Assiya ${VERSION}`, published.data.html_url).write();
+            if (!ref) execFileSync('git', ['tag', tag, context.sha]);
+            // Existing assiya-v tags are not SemVer. Validate their commit here.
+            const taggedCommit = execFileSync('git', ['rev-parse', `${tag}^{commit}`], { encoding: 'utf8' }).trim();
+            if (taggedCommit !== context.sha) throw new Error(`Local tag ${tag} points to another commit.`);
+            execFileSync('git', ['diff', '--exit-code', 'HEAD'], { stdio: 'pipe' });
+            const config = fs.readFileSync('.goreleaser.yml', 'utf8')
+              .replace("  prerelease: 'true'", `  prerelease: '${process.env.PRERELEASE}'`);
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/goreleaser.yml`, config);
+            core.setOutput('publish', 'true');
+      - name: Publish with GoReleaser
+        if: steps.prepare.outputs.publish == 'true'
+        uses: goreleaser/goreleaser-action@v6
+        with:
+          version: v2.20.3
+          # Keep existing assiya-v tags. Commit checks run in the prepare step.
+          args: release --clean --skip=validate --config=${{ runner.temp }}/goreleaser.yml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GORELEASER_CURRENT_TAG: assiya-v${{ needs.version.outputs.version }}
+          RELEASE_OWNER: ${{ github.repository_owner }}
+          RELEASE_REPO: ${{ github.event.repository.name }}
+          VERSION: ${{ needs.version.outputs.version }}
+          AP_VERSION: ${{ needs.version.outputs.ap-version }}
+          PRERELEASE: ${{ needs.version.outputs.prerelease }}
 
   jitpack:
     needs: [version, release]

@@ -124,6 +124,54 @@ object AssiyaAPI {
     }
 
     /**
+     * 获取特定来源提供的属性
+     *
+     * @param entity 目标实体
+     * @param sourceId 属性源
+     * @return 指定来源的属性 可能是空的 Map
+     */
+    @JvmStatic
+    fun getSourceAttributes(entity: Entity, sourceId: String): Map<String, AttributeValue<*>> {
+        return getSourceAttributes(getSnapshot(entity), sourceId)
+    }
+
+    /**
+     * 获得指定来源提供的属性
+     *
+     * @param snapshot 属性快照
+     * @param sourceId 属性源
+     * @return 指定来源的属性 可能是空的 Map
+     */
+    @JvmStatic
+    fun getSourceAttributes(snapshot: AttributeEngineSnapshot, sourceId: String): Map<String, AttributeValue<*>> {
+        return snapshot.sources[sourceId]?.attributes ?: emptyMap()
+    }
+
+    /**
+     * 获得指定槽位提供的属性
+     *
+     * @param snapshot 属性快照
+     * @param slot 槽位
+     * @return 指定来源的属性 可能是空的 Map
+     */
+    @JvmStatic
+    fun getSlotAttributes(entity: Entity, slot: BukkitEquipmentSlot): Map<String, AttributeValue<*>> {
+        return getSlotAttributes(getSnapshot(entity), slot)
+    }
+
+    /**
+    * 获得指定槽位提供的属性
+    *
+    * @param snapshot 属性快照
+    * @param slot 槽位
+    * @return 指定来源的属性 可能是空的 Map
+    */
+    @JvmStatic
+    fun getSlotAttributes(snapshot: AttributeEngineSnapshot, slot: BukkitEquipmentSlot): Map<String, AttributeValue<*>> {
+        return snapshot.sources[slot.sourceId]?.attributes ?: emptyMap()
+    }
+
+    /**
      * 解析属性文本 并判断条件
      *
      * @param entity 条件判断目标

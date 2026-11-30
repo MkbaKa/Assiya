@@ -15,28 +15,61 @@ const captures = [
   ['min', '范围下限'], ['max', '范围上限'],
   ['random', '范围随机值'], ['rate', '百分比计算后的倍率']
 ]
+const attributeParams = [
+  {
+    key: 'attribute', name: '属性名', type: 'String', input: 'text',
+    required: true, initial: 'physical-attack',
+    presets: attributes.map(([value, label]) => ({ value, label })),
+    description: '属性索引 ID 或读取名'
+  },
+  {
+    key: 'capture', name: '捕获组', type: 'String', input: 'text',
+    required: true, initial: 'total',
+    presets: captures.map(([value, label]) => ({ value, label: value + ' · ' + label })),
+    description: '读取组中的 <code>captures</code> 或 <code>placeholders</code>'
+  },
+  {
+    key: 'fallback', name: '默认值', type: 'String', input: 'text',
+    default: '', initial: '', placeholder: '留空使用初始值',
+    description: '没有对应属性或读出空值时返回的内容'
+  }
+]
 const placeholders = [
   {
     path: ['attr'], label: '读取属性值',
-    description: '读取玩家指定属性值。',
+    description: '读取玩家所有来源合并后的指定属性值。',
+    params: attributeParams
+  },
+  {
+    path: ['equipment'], label: '读取装备属性值',
+    description: '读取玩家指定装备槽位的属性值。',
     params: [
       {
-        key: 'attribute', name: '属性名', type: 'String', input: 'text',
-        required: true, initial: 'physical-attack',
-        presets: attributes.map(([value, label]) => ({ value, label })),
-        description: '属性索引 ID 或者 读取名'
+        key: 'slot', name: '槽位', type: 'String', input: 'text',
+        required: true, initial: 'head',
+        presets: [
+          { value: 'main-hand', label: 'main-hand · 主手' },
+          { value: 'off-hand', label: 'off-hand · 副手' },
+          { value: 'head', label: 'head · 头盔' },
+          { value: 'chest', label: 'chest · 胸甲' },
+          { value: 'legs', label: 'legs · 护腿' },
+          { value: 'feet', label: 'feet · 靴子' }
+        ],
+        description: '装备槽位名，不区分大小写；主手和副手分别使用 main-hand 和 off-hand'
       },
+      ...attributeParams
+    ]
+  },
+  {
+    path: ['source'], label: '读取来源属性值',
+    description: '读取玩家指定属性来源的属性值。',
+    params: [
       {
-        key: 'capture', name: '捕获名', type: 'String', input: 'text',
-        required: true, initial: 'total',
-        presets: captures.map(([value, label]) => ({ value, label: value + ' · ' + label })),
-        description: '读取组中的 <code>captures</code> 或 <code>placeholders</code>'
+        key: 'source', name: '来源', type: 'String', input: 'text',
+        required: true, initial: 'example',
+        description: '完整来源 id，区分大小写；下划线需要转义'
       },
-      {
-        key: 'fallback', name: '默认值', type: 'String', input: 'text',
-        default: '', initial: '', placeholder: '留空使用初始值',
-        description: '没有对应属性或读出空值时返回的内容'
-      }
+      ...attributeParams
     ]
   },
   {

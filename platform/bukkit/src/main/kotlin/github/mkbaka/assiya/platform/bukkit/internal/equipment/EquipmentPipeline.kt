@@ -37,10 +37,11 @@ object EquipmentPipeline {
         return refresh(entity, Config.global.EQUIPMENT_REFRESH_DELAY_TICKS, *changedSlots)
     }
 
+    @JvmOverloads
     fun refresh(
         entity: LivingEntity,
         refreshDelay: Long,
-        vararg changedSlots: BukkitEquipmentSlot
+        vararg changedSlots: BukkitEquipmentSlot = BukkitEquipmentSlot.entries.toTypedArray()
     ): CompletableFuture<AttributeEngineSnapshot> {
         val ownerId = entity.uniqueId
         val session = AssiyaSessionRegistry[ownerId]

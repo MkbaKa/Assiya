@@ -87,16 +87,21 @@ object AssiyaAPI {
     /**
      * 获取目标 session 不存在时创建
      *
-     * 开启 [withAttribute] 时初始化尚未创建的 [AttributeSession] 并执行一次装备属性刷新
+     * 开启 [withAttribute] 时初始化尚未创建的 [AttributeSession]
      *  已有 session 不会重复初始化
      *
      * @param entity 目标实体
      * @param withAttribute 是否初始化属性
+     * @param refreshEquipment 初始化属性时是否请求装备刷新
      * @return 目标实体的 session
      */
     @JvmStatic
     @JvmOverloads
-    fun getSessionOrCreate(entity: Entity, withAttribute: Boolean = true): AssiyaSession {
+    fun getSessionOrCreate(
+        entity: Entity,
+        withAttribute: Boolean = true,
+        refreshEquipment: Boolean = true
+    ): AssiyaSession {
         val session = AssiyaSessionRegistry.getOrCreate(entity)
 
         if (withAttribute && !session.hasAttribute) {
@@ -105,7 +110,8 @@ object AssiyaAPI {
                     session,
                     BukkitCoroutine,
                     AttributeEngineSnapshotPublisherBase()
-                )
+                ),
+                refreshEquipment
             )
         }
 

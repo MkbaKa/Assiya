@@ -7,6 +7,7 @@ import github.mkbaka.assiya.platform.bukkit.internal.config.Config
 import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine
 import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine.delayTicks
 import github.mkbaka.assiya.platform.bukkit.internal.equipment.EquipmentPipeline
+import github.mkbaka.assiya.platform.bukkit.internal.equipment.slot.BukkitEquipmentSlot
 import github.mkbaka.assiya.platform.bukkit.internal.registry.AssiyaSessionRegistry
 import github.mkbaka.assiya.platform.bukkit.internal.util.EventUtils
 import github.mkbaka.assiya.platform.bukkit.internal.util.logEx
@@ -25,6 +26,7 @@ import java.util.concurrent.ConcurrentHashMap
 object AssiyaSessionListener {
 
     private val timeoutJobs = ConcurrentHashMap<UUID, Job>()
+    private val initialEquipmentJobs = ConcurrentHashMap<UUID, Job>()
 
     private var joinUnregister: Unregister? = null
     private var quitUnregister: Unregister? = null
@@ -32,36 +34,31 @@ object AssiyaSessionListener {
     @CustomTask(taskId = "reload", priority = 3)
     fun reload() {
         unregisterListeners()
-        if (!Config.global.PLAYER_SESSION_LIFECYCLE) return
+        if (!Config.global.PLAYER_SESSION_LIFECYCLE) {
+            cancelInitialEquipmentRefreshes()
+            return
+        }
 
         joinUnregister = EventUtils.on<PlayerJoinEvent> {
             if (Config.global.HEALTH_SCALE) {
                 player.healthScale = Config.global.HEALTH_SCALE_VALUE
             }
 
-            while (true) {
-                val session = AssiyaSessionRegistry.getOrCreate(player)
-                val bound = synchronized(timeoutJobs) {
-                    if (AssiyaSessionRegistry[player.uniqueId] !== session) {
-                        false
-                    } else {
-                        timeoutJobs.remove(player.uniqueId)?.cancel()
-                        session.bindOwner(player)
-                        true
-                    }
-                }
-                if (bound) break
+            synchronized(timeoutJobs) {
+                timeoutJobs.remove(player.uniqueId)?.cancel()
+                AssiyaSessionRegistry[player.uniqueId]?.bindOwner(player)
             }
-            AssiyaAPI.getSessionOrCreate(player)
-            AssiyaAPI.refreshEquipment(player)
+            val session = AssiyaAPI.getSessionOrCreate(player, refreshEquipment = false)
+            scheduleInitialEquipmentRefresh(player, session)
         }
         quitUnregister = EventUtils.on<PlayerQuitEvent> {
+            initialEquipmentJobs.remove(player.uniqueId)?.cancel()
+            EquipmentPipeline.cancel(player.uniqueId)
             val session = AssiyaSessionRegistry[player.uniqueId] ?: return@on
             synchronized(timeoutJobs) {
                 if (session.owner !== player) return@on
                 session.unbindOwner(player)
             }
-            EquipmentPipeline.cancel(player.uniqueId)
             val timeout = Config.global.PLAYER_SESSION_TIMEOUT
             if (timeout <= 0L) {
                 val removed = synchronized(timeoutJobs) {
@@ -72,6 +69,37 @@ object AssiyaSessionListener {
                 scheduleTimeout(session, timeout)
             }
         }
+    }
+
+    private fun scheduleInitialEquipmentRefresh(player: Player, session: AssiyaSession) {
+        val ownerId = player.uniqueId
+        val delay = Config.global.EQUIPMENT_INITIAL_REFRESH_DELAY_TICKS
+        val job = BukkitCoroutine.launch(
+            entity = player,
+            context = CoroutineExceptionHandler { _, cause ->
+                logEx(cause, "Failed to refresh initial equipment for $ownerId")
+            },
+            start = CoroutineStart.LAZY
+        ) {
+            delayTicks(delay)
+            ensureActive()
+            if (!player.isOnline || AssiyaSessionRegistry[ownerId] !== session || session.owner !== player) {
+                return@launch
+            }
+            EquipmentPipeline.refresh(player, 0L)
+        }
+        job.invokeOnCompletion {
+            initialEquipmentJobs.remove(ownerId, job)
+        }
+        initialEquipmentJobs.put(ownerId, job)?.cancel()
+        job.start()
+    }
+
+    private fun cancelInitialEquipmentRefreshes() {
+        for (job in initialEquipmentJobs.values) {
+            job.cancel()
+        }
+        initialEquipmentJobs.clear()
     }
 
     private fun scheduleTimeout(session: AssiyaSession, timeout: Long) {
@@ -101,6 +129,7 @@ object AssiyaSessionListener {
 
     @Awake(lifeCycle = LifeCycle.DISABLE)
     fun close() {
+        cancelInitialEquipmentRefreshes()
         for (job in timeoutJobs.values) {
             job.cancel()
         }

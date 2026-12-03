@@ -29,6 +29,8 @@ class ConfigGlobal(
 
     val EQUIPMENT_REFRESH_DELAY_TICKS = section.getLong("equipment.refresh-delay-ticks", 8L)
 
+    val EQUIPMENT_INITIAL_REFRESH_DELAY_TICKS = section.getLong("equipment.initial-refresh-delay-ticks", 60L)
+
     val EQUIPMENT_SOURCE_PRIORITY = BukkitEquipmentSlot.entries.associateWith { slot ->
         section.getInt("equipment.source-priority.${slot.name}", 100 + slot.ordinal * 10)
     }

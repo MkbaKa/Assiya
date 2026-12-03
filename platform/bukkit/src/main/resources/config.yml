@@ -29,6 +29,9 @@ settings:
   timer-reset-period: 1200
 
 equipment:
+  # 开启 player-session-lifecycle 后
+  # 进入服务器第一次装备读取的延迟
+  initial-refresh-delay-ticks: 60
   # 装备变化后的属性读取延迟 (tick)
   # 频繁变化只有最后一次会读取
   refresh-delay-ticks: 8

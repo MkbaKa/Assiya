@@ -43,13 +43,14 @@ class AssiyaSession(
     internal val dirtyEquipmentSlots = BukkitEquipmentSlot.entries.toMutableSet()
     internal val parsedEquipment = hashMapOf<BukkitEquipmentSlot, AttributeParsedSource>()
 
-    fun initAttribute(engine: BukkitAttributeEngine) {
+    @JvmOverloads
+    fun initAttribute(engine: BukkitAttributeEngine, refreshEquipment: Boolean = true) {
         val entity = owner ?: return
 
         attribute = AttributeSession(this, engine)
         attribute.refreshDefaultAttributes()
 
-        if (entity is LivingEntity) {
+        if (refreshEquipment && entity is LivingEntity) {
             EquipmentPipeline.refresh(entity)
         }
 

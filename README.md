@@ -5,7 +5,7 @@
   </picture>
 </p>
 
-<p align="center">面向 RPG 玩法的 Minecraft 属性插件，运行于 Paper 系服务端(包括 Folia)</p>
+<p align="center">面向 RPG 玩法的 Minecraft 属性插件，运行于 1.12.2 及以上的 Paper 系服务端(包括 Folia)</p>
 
 <p align="center">
   <img alt="Paper" src="https://img.shields.io/badge/平台-Paper-527AAB?style=flat-square&labelColor=29354D">

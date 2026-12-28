@@ -1,6 +1,8 @@
 package github.mkbaka.assiya.platform.bukkit.internal.equipment
 
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
+import github.mkbaka.assiya.common.parser.AttributeParsedSource
+import github.mkbaka.assiya.common.parser.part.AttributeSourcePart
 import github.mkbaka.assiya.common.source.AttributeSourceLifecycle
 import github.mkbaka.assiya.common.source.AttributeSourcePatch
 import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
@@ -15,19 +17,24 @@ import github.mkbaka.assiya.platform.bukkit.internal.registry.AssiyaSessionRegis
 import github.mkbaka.assiya.platform.bukkit.internal.registry.ConditionRegistry
 import github.mkbaka.assiya.platform.bukkit.internal.registry.ItemReaderRegistry
 import github.mkbaka.assiya.platform.bukkit.internal.util.logEx
-import kotlinx.coroutines.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
-import java.util.*
+import org.bukkit.inventory.ItemStack
+import java.util.EnumMap
+import java.util.UUID
 import java.util.concurrent.CompletableFuture
-import java.util.concurrent.ConcurrentHashMap
 
 object EquipmentPipeline {
 
-    private val pending = ConcurrentHashMap<UUID, Job>()
+    private val NO_CONDITIONS = BooleanArray(0)
 
     fun cancel(ownerId: UUID) {
-        pending.remove(ownerId)?.cancel()
+        EquipmentWindows.cancel(ownerId)
     }
 
     fun refresh(
@@ -51,7 +58,8 @@ object EquipmentPipeline {
         }
 
         val result = CompletableFuture<AttributeEngineSnapshot>()
-        val requestedSlots = changedSlots.toSet()
+        val requestedSlots = changedSlots.copyOf()
+        var assigned: EquipmentWindow? = null
 
         val job = BukkitCoroutine.launch(
             entity = entity,
@@ -59,106 +67,111 @@ object EquipmentPipeline {
         ) {
             val task = currentCoroutineContext().job
             try {
-                // 追加受影响的槽位
-                session.dirtyEquipmentSlots.addAll(requestedSlots)
-                pending.put(ownerId, task)?.cancel()
-                if (refreshDelay > 0) delayTicks(refreshDelay)
-
-                if (AssiyaSessionRegistry[ownerId] !== session || entity is Player && !entity.isOnline) {
+                if (!canRead(entity, session)) {
                     result.complete(session.attribute.snapshot)
                     return@launch
                 }
 
-                readAndSubmit(entity, session).whenComplete { snapshot, cause ->
-                    if (cause == null) result.complete(snapshot) else result.completeExceptionally(cause)
+                val window = EquipmentWindow(session, task, requestedSlots, result)
+                if (!EquipmentWindows.schedule(window, refreshDelay)) return@launch
+                assigned = window
+                if (refreshDelay > 0) delayTicks(refreshDelay)
+
+                EquipmentWindows.beginRead(window)
+                if (!canRead(entity, session)) {
+                    window.result.complete(session.attribute.snapshot)
+                    return@launch
+                }
+                readAndSubmit(entity, window).whenComplete { snapshot, cause ->
+                    if (cause == null) window.result.complete(snapshot) else window.result.completeExceptionally(cause)
                 }
             } catch (e: CancellationException) {
-                result.completeExceptionally(e)
                 throw e
             } catch (e: Throwable) {
                 logEx(e, "Failed to refresh equipment for $ownerId")
-                result.completeExceptionally(e)
-            } finally {
-                pending.remove(ownerId, task)
+                (assigned?.result ?: result).completeExceptionally(e)
             }
         }
 
         job.invokeOnCompletion { cause ->
-            if (cause != null) {
-                result.completeExceptionally(cause)
-            }
-            pending.remove(ownerId, job)
+            val window = assigned
+            if (window != null) EquipmentWindows.finish(window)
+            if (cause != null) (window?.result ?: result).completeExceptionally(cause)
         }
         job.start()
         return result
     }
 
+    private fun canRead(entity: LivingEntity, session: AssiyaSession): Boolean {
+        return session.attribute.isActiveFor(entity) && AssiyaSessionRegistry[session.ownerUUID] === session &&
+            (entity !is Player || entity.isOnline)
+    }
+
     private suspend fun readAndSubmit(
         entity: LivingEntity,
-        session: AssiyaSession
+        window: EquipmentWindow
     ): CompletableFuture<AttributeEngineSnapshot> {
+        val session = window.session
         val priorities = Config.global.EQUIPMENT_SOURCE_PRIORITY
-        val changedSlots = session.dirtyEquipmentSlots.toHashSet()
+        val changedSlots = window.slotsToRead()
         val equipment = entity.equipment
-        val items = BukkitEquipmentSlot.entries.associateWith { slot ->
-            slot.getSlotItem(equipment)
+        val items = EnumMap<BukkitEquipmentSlot, ItemStack?>(BukkitEquipmentSlot::class.java)
+        val parts = EnumMap<BukkitEquipmentSlot, List<AttributeSourcePart>>(BukkitEquipmentSlot::class.java)
+        for (slot in BukkitEquipmentSlot.entries) {
+            if (slot in changedSlots || session.parsedEquipment[slot]?.parts?.any { it.conditions.isNotEmpty() } == true) {
+                items[slot] = slot.getSlotItem(equipment)
+            }
+        }
+        for (slot in changedSlots) {
+            currentCoroutineContext().ensureActive()
+            parts[slot] = ItemReaderRegistry.read(items[slot])
         }
 
-        // 重新解析变动槽位里的新物品
+        // 只有独立片段进入后台解析. ItemStack 留在实体上下文中用于判断条件.
         val updates = withAsync {
-            changedSlots.associateWith { slot ->
-                val parts = ItemReaderRegistry.read(items.getValue(slot))
-                AssiyaAPI.parseParts(parts)
+            val parsed = EnumMap<BukkitEquipmentSlot, AttributeParsedSource>(BukkitEquipmentSlot::class.java)
+            for ((slot, input) in parts) {
+                ensureActive()
+                parsed[slot] = AssiyaAPI.parseParts(input)
             }
+            parsed
         }
 
         currentCoroutineContext().ensureActive()
-        if (AssiyaSessionRegistry[session.ownerUUID] !== session || entity is Player && !entity.isOnline) {
+        if (!canRead(entity, session)) {
             return CompletableFuture.completedFuture(session.attribute.snapshot)
         }
 
-        // 塞进缓存
         session.parsedEquipment.putAll(updates)
-        // 更新缓存之后再清理变动的槽位
-        // 这样频繁触发的事件会一直保留到最后一次解析成功
         session.dirtyEquipmentSlots.removeAll(changedSlots)
 
-        val parsedSources = BukkitEquipmentSlot.entries.associate { slot ->
-            slot.sourceId to session.parsedEquipment.getValue(slot)
-        }
-
-        // 条件判断结果
-        val conditionResults = linkedMapOf<String, BooleanArray>()
-        for ((slot, item) in items) {
-            val sourceId = slot.sourceId
-            val parsed = parsedSources.getValue(sourceId)
-            val context = ConditionContextImpl(equipmentSlot = slot, itemStack = item, sourceId = sourceId)
+        val parsedSources = session.parsedEquipment.clone()
+        val conditionResults = EnumMap<BukkitEquipmentSlot, BooleanArray>(BukkitEquipmentSlot::class.java)
+        for ((slot, parsed) in parsedSources) {
             currentCoroutineContext().ensureActive()
-            conditionResults[sourceId] = parsed.evaluateConditions {
+            if (parsed.parts.none { it.conditions.isNotEmpty() }) continue
+            val context = ConditionContextImpl(equipmentSlot = slot, itemStack = items[slot], sourceId = slot.sourceId)
+            conditionResults[slot] = parsed.evaluateConditions {
                 ConditionRegistry.eval(entity, it, context)
             }
         }
 
-        // 满足条件/无条件的可用属性结果
         return withAsync {
-            val results = arrayListOf<AttributeSourcePatch>()
+            val results = ArrayList<AttributeSourcePatch>(BukkitEquipmentSlot.entries.size)
             for (slot in BukkitEquipmentSlot.entries) {
-                val sourceId = slot.sourceId
-                val parsed = parsedSources.getValue(sourceId)
-                currentCoroutineContext().ensureActive()
+                val parsed = parsedSources.getValue(slot)
+                ensureActive()
 
-                // 如果物品没有可解析的 part
-                // 那么 resolve 的属性结果也会是一个空 Map
-                // 搓个无内容 patch 覆盖掉旧装备给的属性
+                // 空槽也要提交, 清除该槽位原有的属性贡献.
                 results += AttributeSourcePatch(
-                    sourceId = sourceId,
+                    sourceId = slot.sourceId,
                     priority = priorities.getValue(slot),
                     lifeCycle = AttributeSourceLifecycle.Stable,
-                    attributes = parsed.resolve(conditionResults.getValue(sourceId))
+                    attributes = parsed.resolve(conditionResults[slot] ?: NO_CONDITIONS)
                 )
             }
-            currentCoroutineContext().ensureActive()
-            if (AssiyaSessionRegistry[session.ownerUUID] !== session) {
+            ensureActive()
+            if (!session.attribute.isActiveFor(entity) || AssiyaSessionRegistry[session.ownerUUID] !== session) {
                 return@withAsync CompletableFuture.completedFuture(session.attribute.snapshot)
             }
 

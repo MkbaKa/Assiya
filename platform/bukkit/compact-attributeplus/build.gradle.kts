@@ -20,7 +20,7 @@ val isDev = rootProject.version.toString().endsWith("dev")
 tasks {
     processResources {
         val properties = mapOf(
-            "version" to rootProject.version.toString(),
+            "version" to project.version.toString(),
             "name" to "AttributePlus",
         )
         inputs.properties(properties)

@@ -112,11 +112,75 @@ class DefaultAttributeEngineTest {
             flush(RemoveSource("a"), update("new", mapOf("broken" to broken), 1.hours))
         }
         assertSame(original, snapshot())
+        assertSame(original, commits.single().second)
         val next = flush(update("c", values(4.0)))
         assertEquals(7.0, next.read("hp", "base"))
         assertEquals(3L, next.sources.getValue("c").sequence)
         assertTrue(posts.isEmpty())
         assertEquals(listOf("a"), scheduledSources())
+    }
+
+    @Test
+    fun expirationCommitsTheAcceptedRemovalsWithTheActualRemainingContributions() = withEngine {
+        val events = arrayListOf<String>()
+        pre = { context ->
+            events += "pre"
+            assertNull(context["keep"])
+            assertNull(context["remove"])
+            assertNull(context["pending"])
+            true
+        }
+        allowRemove = { it != "keep" }
+        post = { events += "removed" }
+        onCommit = { events += "committed" }
+        val end = CompletableDeferred<AttributeEngineSnapshot>()
+        push(
+            update("keep", values(1.0), Duration.ZERO),
+            update("remove", values(2.0), Duration.ZERO),
+            Refresh(false),
+            update("pending", values(4.0)),
+            CheckExpiration,
+            Refresh(false, end)
+        )
+        assertEquals(5.0, end.await().read("hp", "base"))
+        assertEquals(listOf("pre", "removed", "committed"), events)
+        val (context, snapshot) = commits.single()
+        assertEquals(setOf("keep"), context.workingState.sourceIndex.keys)
+        assertEquals(1.0, context.workingState.attributeIndex.getValue("hp").snapshot()["base"])
+        assertSame(snapshot, posts.single().second)
+        assertEquals(setOf("keep"), snapshot.sources.keys)
+    }
+
+    @Test
+    fun cancelledExpirationWaitsForAnotherDeadlineAndVetoDoesNotCommit() = withEngine {
+        var attempts = 0
+        pre = { ++attempts > 1 }
+        val tried = arrayListOf<String>()
+        allowRemove = { id ->
+            tried += id
+            false
+        }
+        val end = CompletableDeferred<AttributeEngineSnapshot>()
+        push(
+            update("cancelled", values(1.0), Duration.ZERO),
+            Refresh(false),
+            CheckExpiration,
+            CheckExpiration,
+            update("later", values(2.0), Duration.ZERO),
+            Refresh(false),
+            CheckExpiration,
+            CheckExpiration,
+            Refresh(false, end)
+        )
+        assertEquals(3.0, end.await().read("hp", "base"))
+        assertEquals(2, attempts)
+        assertEquals(listOf("cancelled", "later"), tried)
+        assertTrue(commits.isEmpty())
+        assertTrue(posts.isEmpty())
+        val old = snapshot()
+        assertSame(old, flush(RemoveSource("later")))
+        assertTrue(commits.isEmpty())
+        assertSame(flush(), commits.single().second)
     }
 
     @Test
@@ -232,6 +296,8 @@ class DefaultAttributeEngineTest {
         var allowRemove: (String) -> Boolean = { true }
         var post: (String) -> Unit = {}
         val posts = arrayListOf<Pair<String, AttributeEngineSnapshot>>()
+        var onCommit: () -> Unit = {}
+        val commits = arrayListOf<Pair<AttributeUpdateContext, AttributeEngineSnapshot>>()
 
         suspend fun flush(vararg commands: AttributeEngineAction): AttributeEngineSnapshot {
             val reply = CompletableDeferred<AttributeEngineSnapshot>()
@@ -244,6 +310,11 @@ class DefaultAttributeEngineTest {
         override fun refresh(action: Refresh, context: AttributeUpdateContext): AttributeEngineSnapshot {
             if (action.triggerEvent && !pre(context)) return snapshot()
             return super.refresh(action, context)
+        }
+
+        override fun committed(context: AttributeUpdateContext, snapshot: AttributeEngineSnapshot) {
+            commits += context to snapshot
+            onCommit()
         }
 
         override fun removeSource(

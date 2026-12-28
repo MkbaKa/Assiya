@@ -36,6 +36,10 @@ class CombatState(private val session: AssiyaSession) {
         joinOwned(owner, target?.uniqueId, target, durationTicks)
     }
 
+    internal fun joinProjectileTarget(owner: Entity, id: UUID, durationTicks: Long) {
+        if (session.owner === owner && FoliaCompat.owns(owner)) joinOwned(owner, id, null, durationTicks)
+    }
+
     private fun joinOwned(owner: Entity, id: UUID?, target: Entity?, durationTicks: Long) {
         if (joining) return
         val previous = exit

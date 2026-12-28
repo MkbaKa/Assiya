@@ -8,7 +8,6 @@ import org.bukkit.entity.Player
 import org.bukkit.entity.Projectile
 import org.bukkit.event.EventPriority
 import org.bukkit.event.entity.EntityDamageByEntityEvent
-import org.bukkit.projectiles.ProjectileSource
 
 class CombatStateListener {
 
@@ -21,10 +20,8 @@ class CombatStateListener {
                     Entity entity = event.entity
 
                     if (damager instanceof Projectile) {
-                        ProjectileSource shooter = ((Projectile) damager).shooter
-                        if (shooter instanceof Entity) {
-                            damager = (Entity) shooter
-                        }
+                        CombatStateAPI.joinProjectile((Projectile) damager, entity)
+                        return
                     }
 
                     // 战斗状态只对玩家生效

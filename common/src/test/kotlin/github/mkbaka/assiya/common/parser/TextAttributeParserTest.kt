@@ -21,7 +21,7 @@ class TextAttributeParserTest {
     private val patterns = listOf(TextPatternTemplate("{name} <value>"))
 
     @Test
-    fun findPreservesOffsetsWhileParserOrdersDistinctRulesByNameStart() {
+    fun findReturnsDistinctRulesByNameStartLengthAndRegistrationOrder() {
         fun rule(id: String, vararg names: String) =
             TextRule(names.toList(), capture, patterns, TextRule.Target.Attribute(id, capture))
 
@@ -31,18 +31,10 @@ class TextAttributeParserTest {
         val other = rule("other", "b")
         val trie = Trie.build(listOf(full, middle, other, prefix))
 
-        assertEquals(
-            listOf(
-                Trie.Candidate(prefix, 0),
-                Trie.Candidate(middle, 1),
-                Trie.Candidate(other, 1),
-                Trie.Candidate(full, 0),
-                Trie.Candidate(prefix, 3)
-            ),
-            trie.find("abca")
-        )
-        assertEquals(listOf(prefix, full, middle, other), trie.rulesFor("abca"))
-        assertTrue(trie.rulesFor("xyz").isEmpty())
+        assertEquals(listOf(prefix, full, middle, other), trie.find("abca"))
+        assertEquals(listOf(middle, other, prefix, full), trie.find("babc"))
+        assertTrue(trie.find("xyz").isEmpty())
+        assertTrue(trie.find("").isEmpty())
     }
 
     @Test

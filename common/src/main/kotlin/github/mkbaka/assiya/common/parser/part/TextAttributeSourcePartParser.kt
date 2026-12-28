@@ -78,7 +78,7 @@ class TextAttributeSourcePartParser(
 
     fun parseLine(line: String): List<TextRuleMatched> {
         // 命中属性名的候选
-        val candidates = trie.rulesFor(line)
+        val candidates = trie.find(line)
         if (candidates.isEmpty()) return emptyList()
 
         val matches = ArrayList<TextRuleMatched>(1)

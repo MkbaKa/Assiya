@@ -41,6 +41,9 @@ class AttributeParsedSource(val parts: List<Part>) {
     }
 
     fun resolve(conditions: BooleanArray): Map<String, AttributeValue<*>> {
+        if (parts.size == 1 && parts[0].conditions.isEmpty()) {
+            return mergeAttributeValues(parts[0].attributes.values)
+        }
         val accepted = arrayListOf<AttributeValue<*>>()
         var index = 0
         for (part in parts) {

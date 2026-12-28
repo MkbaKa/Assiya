@@ -8,6 +8,12 @@ fun mergeAttributeValues(
     values: Iterable<AttributeValue<*>>
 ): Map<String, AttributeValue<*>> {
     val merged = linkedMapOf<String, AttributeValue<*>>()
+    if (values is Collection && values.size == 1) {
+        val first = values.first() as AttributeValue<Any>
+        // 单项仍要执行自定义合并器.
+        merged[first.attributeId] = first.copy(status = first.capture.merge(listOf(first.status)))
+        return merged
+    }
     // 先按 attribute id 分类
     for ((attributeId, group) in values.groupBy { it.attributeId }) {
         // 为了拿 capture

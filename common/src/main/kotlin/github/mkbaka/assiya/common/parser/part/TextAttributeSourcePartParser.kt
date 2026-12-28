@@ -10,6 +10,7 @@ import github.mkbaka.assiya.common.parser.text.TextRule
 import github.mkbaka.assiya.common.parser.text.TextRuleMatched
 import github.mkbaka.assiya.common.parser.text.Trie
 import github.mkbaka.assiya.common.source.AttributeValue
+import java.util.Collections
 import java.util.regex.Matcher
 
 /**
@@ -38,6 +39,7 @@ class TextAttributeSourcePartParser(
         val parsedConditions = arrayListOf<AttributeParsedSource.Condition>()
 
         for ((lineIndex, matches) in results.withIndex()) {
+            if (matches.isEmpty()) continue
             // 用 "行号.本行序号" 保存每一条贡献 避免同一条属性多次出现时互相覆盖.
             var attributeIndex = 0
             val conditions = arrayListOf<ParsedCondition>()
@@ -76,18 +78,16 @@ class TextAttributeSourcePartParser(
 
     fun parseLine(line: String): List<TextRuleMatched> {
         // 命中属性名的候选
-        val candidates = trie.find(line)
-            .asSequence()
-            .sortedBy { it.startIndex }
-            .map { it.rule }
-            .distinct()
+        val candidates = trie.rulesFor(line)
+        if (candidates.isEmpty()) return emptyList()
 
-        val matches = arrayListOf<TextRuleMatched>()
+        val matches = ArrayList<TextRuleMatched>(1)
         var cursor = 0
 
         while (cursor < line.length) {
             var best: TextRuleMatched? = null
-            for (rule in candidates) {
+            for (i in candidates.indices) {
+                val rule = candidates[i]
                 val match = match(line, cursor, rule) ?: continue
                 // 优先使用更靠左的规则
                 // 用来解决 "物理伤害 100 护甲" 这种情况
@@ -162,6 +162,11 @@ class TextAttributeSourcePartParser(
         pattern: TextPatternTemplate.Compiled,
         matcher: Matcher
     ): Map<String, Any>? {
+        if (pattern.captures.size == 1) {
+            val (id, entry) = pattern.captures.entries.first()
+            val raw = matcher.group(id) ?: return null
+            return Collections.singletonMap(id, entry.value.parse(raw) ?: return null)
+        }
         val values = hashMapOf<String, Any>()
 
         for ((id, value) in pattern.captures) {

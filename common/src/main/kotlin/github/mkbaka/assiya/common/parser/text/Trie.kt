@@ -4,6 +4,23 @@ class Trie private constructor(
     private val root: Node
 ) {
 
+    // 先按名称起点, 再按名称长度遍历. 同一名称保留注册顺序.
+    internal fun rulesFor(line: String): List<TextRule> {
+        var found: ArrayList<TextRule>? = null
+        for (start in line.indices) {
+            var node = root
+            for (i in start until line.length) {
+                node = node.children[line[i]] ?: break
+                if (node.rules.isEmpty()) continue
+                val rules = found ?: ArrayList<TextRule>(1).also { found = it }
+                for (rule in node.rules) {
+                    if (rule !in rules) rules.add(rule)
+                }
+            }
+        }
+        return found ?: emptyList()
+    }
+
     fun find(line: String): List<Candidate> {
         val found = linkedSetOf<Candidate>()
         var activeNodes = emptyList<ActiveNode>()

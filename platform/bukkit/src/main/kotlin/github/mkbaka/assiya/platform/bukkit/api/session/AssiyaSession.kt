@@ -1,6 +1,7 @@
 package github.mkbaka.assiya.platform.bukkit.api.session
 
 import github.mkbaka.assiya.common.parser.AttributeParsedSource
+import github.mkbaka.assiya.common.engine.AttributeEngineAction
 import github.mkbaka.assiya.platform.bukkit.api.cooldown.Cooldown
 import github.mkbaka.assiya.platform.bukkit.api.counter.CounterStore
 import github.mkbaka.assiya.platform.bukkit.api.event.AttributeSessionInitEvent
@@ -13,6 +14,8 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import java.lang.ref.WeakReference
+import java.util.EnumMap
+import java.util.EnumSet
 import java.util.concurrent.ConcurrentHashMap
 
 class AssiyaSession(
@@ -29,7 +32,15 @@ class AssiyaSession(
 
     val combatState: CombatState? = if (entity is Player) CombatState(this) else null
 
-    lateinit var attribute: AttributeSession
+    @Volatile lateinit var attribute: AttributeSession
+    @Volatile private var closed = false
+    private var equipmentTicket: AttributeEngineAction.Ticket? = null
+
+    @Synchronized internal fun nextEquipmentTicket(): AttributeEngineAction.Ticket {
+        check(!closed) { "Session is closed" }
+        equipmentTicket?.invalidate()
+        return AttributeEngineAction.Ticket().also { equipmentTicket = it }
+    }
     val hasAttribute: Boolean get() = this::attribute.isInitialized
 
     val damageMetaStack = DamageMetaStack()
@@ -40,14 +51,20 @@ class AssiyaSession(
 
     val metadata = ConcurrentHashMap<String, Any>()
 
-    internal val dirtyEquipmentSlots = BukkitEquipmentSlot.entries.toMutableSet()
-    internal val parsedEquipment = hashMapOf<BukkitEquipmentSlot, AttributeParsedSource>()
+    internal val dirtyEquipmentSlots = EnumSet.allOf(BukkitEquipmentSlot::class.java)
+    internal val parsedEquipment = EnumMap<BukkitEquipmentSlot, AttributeParsedSource>(BukkitEquipmentSlot::class.java)
 
     @JvmOverloads
     fun initAttribute(engine: BukkitAttributeEngine, refreshEquipment: Boolean = true) {
-        val entity = owner ?: return
-
-        attribute = AttributeSession(this, engine)
+        val entity = synchronized(this) {
+            val current = owner
+            if (closed || current == null || hasAttribute) {
+                engine.close()
+                return
+            }
+            attribute = AttributeSession(this, engine)
+            current
+        }
         attribute.refreshDefaultAttributes()
 
         if (refreshEquipment && entity is LivingEntity) {
@@ -67,8 +84,12 @@ class AssiyaSession(
     }
 
     fun close() {
-        val entity = owner
-        ownerReference.clear()
+        val entity = synchronized(this) {
+            if (closed) return
+            closed = true
+            equipmentTicket?.invalidate()
+            owner.also { ownerReference.clear() }
+        }
         cooldown.clear()
         counter.clear()
         if (entity != null) {
@@ -85,13 +106,16 @@ class AssiyaSession(
         }
     }
 
-    internal fun bindOwner(entity: Entity) {
+    @Synchronized internal fun bindOwner(entity: Entity) {
         require(entity.uniqueId == ownerUUID) { "The entity does not belong to this session" }
+        if (closed) return
+        if (owner !== entity) equipmentTicket?.invalidate()
         ownerReference = WeakReference(entity)
     }
 
-    internal fun unbindOwner(entity: Entity) {
+    @Synchronized internal fun unbindOwner(entity: Entity) {
         if (ownerReference.get() === entity) {
+            equipmentTicket?.invalidate()
             ownerReference.clear()
         }
     }

@@ -8,6 +8,7 @@ import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshotPublis
 import github.mkbaka.assiya.platform.bukkit.AssiyaBukkitPlugin
 import github.mkbaka.assiya.platform.bukkit.api.event.AttributeSourceRemoveEvent
 import github.mkbaka.assiya.platform.bukkit.api.event.AttributeUpdateEvent
+import github.mkbaka.assiya.platform.bukkit.api.handler.processor.UpdateProcessor
 import github.mkbaka.assiya.platform.bukkit.api.session.AssiyaSession
 import github.mkbaka.assiya.platform.bukkit.internal.util.EventUtils.call
 import kotlinx.coroutines.CoroutineScope
@@ -20,6 +21,8 @@ class BukkitAttributeEngine(
     parentScope, publisher, AssiyaBukkitPlugin.INSTANCE.logger
 ) {
 
+    internal fun tryEquipment(actions: List<AttributeEngineAction>) = tryEquipmentCommit(actions)
+
     override fun refresh(
         action: AttributeEngineAction.Refresh,
         context: AttributeUpdateContext
@@ -30,10 +33,13 @@ class BukkitAttributeEngine(
 
         val snapshot = super.refresh(action, context)
 
-        if (action.triggerEvent) {
-            AttributeUpdateEvent.Post(assiyaSession, context).call()
-        }
+        if (action.triggerEvent) runCatching { AttributeUpdateEvent.Post(assiyaSession, context).call() }
+            .onFailure { logger.warning("Update Post failed after commit: $it") }
         return snapshot
+    }
+
+    override fun committed(snapshot: AttributeEngineSnapshot, affected: Set<String>) {
+        UpdateProcessor.applyEffects(assiyaSession, snapshot, affected)
     }
 
     override fun removeSource(
@@ -53,7 +59,7 @@ class BukkitAttributeEngine(
             changedSources
         )
 
-        AttributeSourceRemoveEvent.Post(assiyaSession, source).call()
+        afterCommit { AttributeSourceRemoveEvent.Post(assiyaSession, source).call() }
     }
 
 }

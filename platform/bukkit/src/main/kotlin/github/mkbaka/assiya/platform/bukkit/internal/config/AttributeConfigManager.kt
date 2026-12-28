@@ -5,6 +5,7 @@ import github.mkbaka.assiya.platform.bukkit.api.attribute.component.OptionsCompo
 import github.mkbaka.assiya.platform.bukkit.api.attribute.component.ReaderComponent
 import github.mkbaka.assiya.platform.bukkit.api.attribute.trigger.ConfigTriggerSettings
 import github.mkbaka.assiya.platform.bukkit.api.attribute.trigger.Trigger
+import github.mkbaka.assiya.platform.bukkit.api.attribute.trigger.TriggerSettings
 import github.mkbaka.assiya.platform.bukkit.api.config.ConfigNode
 import github.mkbaka.assiya.platform.bukkit.internal.config.loader.FileLoader
 import github.mkbaka.assiya.platform.bukkit.internal.config.obj.ConfigAttribute
@@ -120,7 +121,13 @@ object AttributeConfigManager {
 
             try {
                 type.validator.accept(settings)
-                result[type.trigger] = ConfigAttribute.ConfigTrigger(settings)
+                // 文件配置在下次重载时整体替换。自定义设置和其他触发器仍按原路径读取。
+                val resolved = if (type.trigger.indexId == "damage") object : TriggerSettings by settings {
+                    override val alwaysRun = settings.alwaysRun
+                    override val ignoreCancelled = settings.ignoreCancelled
+                    override val handler = handler
+                } else settings
+                result[type.trigger] = ConfigAttribute.ConfigTrigger(resolved)
             } catch (e: Exception) {
                 logEx(e, "Failed to read ${type.trigger.id} settings for attribute $id")
             }

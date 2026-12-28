@@ -77,12 +77,8 @@ class EquipmentListener {
                     if (!(event.player instanceof Player)) return
                     Player player = (Player) event.player
 
-                    callEntityLater(player, 1L, {
-                        // 玩家离线也会触发一次 InventoryCloseEvent
-                        if (!player.isOnline()) return
-
-                        EquipmentPipeline.INSTANCE.refresh(player, BukkitEquipmentSlot.values())
-                    })
+                    // 先登记变更，实际读取由窗口到期或下一次战斗触发。
+                    if (player.isOnline()) EquipmentPipeline.INSTANCE.refresh(player, BukkitEquipmentSlot.values())
                 }
                 .register()
 
@@ -115,10 +111,7 @@ class EquipmentListener {
 
                     BukkitEquipmentSlot sourceHand = event.hand == EquipmentSlot.HAND ? MAIN_HAND : OFF_HAND
 
-                    callEntityLater(player, 1L, {
-                        if (!player.isOnline()) return
-                        EquipmentPipeline.INSTANCE.refresh(player, sourceHand, targetSlot)
-                    })
+                    EquipmentPipeline.INSTANCE.refresh(player, sourceHand, targetSlot)
                 }
                 .register()
 
@@ -155,11 +148,7 @@ class EquipmentListener {
                     if (session == null || !session.getHasAttribute()) return
 
                     // 将掉落物捡到手上
-                    callEntityLater(player, 1L, {
-                        if (player.isOnline() && !isAir(player.inventory.itemInMainHand)) {
-                            EquipmentPipeline.INSTANCE.refresh(player, MAIN_HAND)
-                        }
-                    })
+                    EquipmentPipeline.INSTANCE.refresh(player, MAIN_HAND)
                 }
                 .register()
 
@@ -180,11 +169,7 @@ class EquipmentListener {
                     Player player = event.player
 
                     // 吃完手上的物品
-                    callEntityLater(player, 1L, {
-                        if (player.isOnline()) {
-                            EquipmentPipeline.INSTANCE.refresh(player, MAIN_HAND, OFF_HAND)
-                        }
-                    })
+                    EquipmentPipeline.INSTANCE.refresh(player, MAIN_HAND, OFF_HAND)
                 }
                 .register()
 
@@ -226,10 +211,7 @@ class EquipmentListener {
                     BukkitEquipmentSlot slot = WearableSlotResolver.resolve(item)
                     if (slot == null) return
                     // 事件派发前原版已筛选可被装备的目标, 这里只解析槽位.
-                    callEntityLater(player, 1L, {
-                        if (!player.isOnline()) return
-                        EquipmentPipeline.INSTANCE.refresh(player, slot)
-                    })
+                    EquipmentPipeline.INSTANCE.refresh(player, slot)
                 }
                 .register()
     }

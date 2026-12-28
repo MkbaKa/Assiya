@@ -20,9 +20,11 @@ object AssiyaSessionRegistry : Registry<UUID, AssiyaSession>() {
     fun getOrCreate(
         owner: Entity
     ): AssiyaSession {
-        return elements.computeIfAbsent(owner.uniqueId) {
-            AssiyaSession(owner).also { AssiyaSessionInitEvent(it, owner).call() }
-        }
+        elements[owner.uniqueId]?.let { return it }
+        val session = AssiyaSession(owner)
+        elements.putIfAbsent(owner.uniqueId, session)?.let { return it }
+        AssiyaSessionInitEvent(session, owner).call()
+        return session
     }
 
     fun remove(ownerId: UUID): AssiyaSession? =

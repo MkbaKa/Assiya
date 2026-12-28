@@ -1,6 +1,8 @@
 package github.mkbaka.assiya.platform.bukkit.internal.script.impl.groovy
 
 import github.mkbaka.assiya.platform.bukkit.internal.script.Script
+import github.mkbaka.assiya.platform.bukkit.api.attribute.Attribute
+import github.mkbaka.assiya.platform.bukkit.api.handler.BukkitProcessor
 import github.mkbaka.assiya.platform.bukkit.internal.script.ScriptEngineAdapter
 import github.mkbaka.bukkitksp.annotation.CustomTask
 import groovy.lang.Binding
@@ -9,11 +11,17 @@ import groovy.lang.GroovyShell
 import org.codehaus.groovy.control.CompilerConfiguration
 import org.codehaus.groovy.runtime.InvokerHelper
 import java.io.File
+import java.lang.invoke.MethodHandles
+import java.lang.reflect.Modifier
 import java.nio.file.Files
 import java.nio.file.attribute.BasicFileAttributes
 import groovy.lang.Script as GroovyScriptBase
 
 object GroovyEngineAdapter : ScriptEngineAdapter {
+
+    // 只有明确选择静态分派且无重载的方法才可以跳过 Groovy 的动态解析。
+    @Target(AnnotationTarget.FUNCTION)
+    annotation class DirectDamage
 
     private val cache = mutableMapOf<String, GroovyArtifact>()
 
@@ -76,13 +84,31 @@ object GroovyEngineAdapter : ScriptEngineAdapter {
         private val instance: GroovyObject,
     ) : Script {
 
-        private val methods = instance.javaClass.declaredMethods.asSequence().map { it.name }.toHashSet()
+        private val methods = instance.javaClass.declaredMethods.groupBy { it.name }
+        private val direct = methods.values.mapNotNull { candidates ->
+            val method = candidates.singleOrNull() ?: return@mapNotNull null
+            if (!method.isAnnotationPresent(DirectDamage::class.java) ||
+                !Modifier.isPublic(method.modifiers) || !Modifier.isStatic(method.modifiers) ||
+                method.returnType != Void.TYPE ||
+                !method.parameterTypes.contentEquals(arrayOf(Attribute::class.java, BukkitProcessor::class.java))
+            ) return@mapNotNull null
+            try {
+                method.name to MethodHandles.publicLookup().unreflect(method)
+            } catch (_: IllegalAccessException) {
+                null
+            }
+        }.toMap()
 
         override fun hasFunction(function: String): Boolean {
             return function in methods
         }
 
         override fun invoke(function: String, vararg args: Any?): Any? {
+            val handle = direct[function]
+            if (handle != null && args.size == 2 && args[0] is Attribute && args[1] is BukkitProcessor) {
+                handle.invokeExact(args[0] as Attribute, args[1] as BukkitProcessor)
+                return null
+            }
             return instance.invokeMethod(function, args)
         }
 

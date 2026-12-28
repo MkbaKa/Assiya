@@ -15,7 +15,13 @@ class CallbackComponent(
     callbacks: Map<String, Callback> = emptyMap()
 ) : ProcessorComponent, ForkableComponent<CallbackComponent> {
 
-    private val container = Container(HashMap(callbacks), ArrayList(callbacks.values))
+    private var container = if (callbacks.isEmpty()) null else Container(HashMap(callbacks), ArrayList(callbacks.values))
+    private var attack: Runnable? = null
+
+    // 单条攻击消息不需要生成 UUID 或构建索引。出现其他回调时恢复原注册顺序。
+    internal fun attackMessage(action: Runnable) {
+        if (container == null && attack == null) attack = action else callback(runnable = action)
+    }
 
     override val key: ProcessorComponent.Key<*> = Key
 
@@ -25,11 +31,17 @@ class CallbackComponent(
         id: String = UUID.randomUUID().toString(),
         runnable: Runnable
     ) {
-        container.register(id, Callback(id, ignoreCancelled, runnable))
+        val target = container ?: Container(hashMapOf(), arrayListOf()).also { container = it }
+        attack?.let {
+            val key = UUID.randomUUID().toString()
+            target.register(key, Callback(key, false, it))
+            attack = null
+        }
+        target.register(id, Callback(id, ignoreCancelled, runnable))
     }
 
     fun invoke(id: String, processor: BukkitProcessor) {
-        val callback = container.callbacks[id] ?: return
+        val callback = container?.callbacks?.get(id) ?: return
 
         if (processor[CancellableComponent]?.isCancelled == true
             && !callback.ignoreCancelled
@@ -39,7 +51,17 @@ class CallbackComponent(
     }
 
     fun invoke(processor: BukkitProcessor) {
-        for (callback in container.loop) {
+        attack?.let {
+            if (processor[CancellableComponent]?.isCancelled != true) {
+                try {
+                    it.run()
+                } catch (e: Throwable) {
+                    logEx(e, "Failed to invoke attack message")
+                }
+            }
+            return
+        }
+        for (callback in container?.loop ?: return) {
             /**
              * 若 processor 持有 [CancellableComponent] 且处于取消
              * 则仅 ignoreCancelled 为 true 的回调可以执行
@@ -56,7 +78,7 @@ class CallbackComponent(
         }
     }
 
-    override fun fork(): CallbackComponent = CallbackComponent(container.callbacks)
+    override fun fork(): CallbackComponent = CallbackComponent(container?.callbacks.orEmpty()).also { it.attack = attack }
 
     private class Container(
         val callbacks: MutableMap<String, Callback>,

@@ -1,6 +1,7 @@
 package github.mkbaka.assiya.platform.bukkit.api.handler
 
 import github.mkbaka.assiya.common.base.Status
+import github.mkbaka.assiya.common.engine.AttributeUpdateContext
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.engine.state.AttributeEngineState
 import github.mkbaka.assiya.common.engine.state.AttributeState
@@ -13,15 +14,27 @@ import github.mkbaka.assiya.platform.bukkit.internal.registry.AttributeRegistry
 /**
  * 供 processor 过程中临时操作属性
  */
-class DefaultAttributeContainer(
-    private val base: AttributeEngineState
+class DefaultAttributeContainer private constructor(
+    // 已建索引或待展开的更新草稿，两者互斥。只读战斗直接从 published 取值。
+    private var base: Any?,
+    private val published: AttributeEngineSnapshot?
 ) : AttributeContainer {
 
+    constructor(base: AttributeEngineState) : this(base, null)
     constructor(snapshot: AttributeEngineSnapshot) : this(
-        AttributeEngineState.from(snapshot)
+        if (snapshot.isPublished()) null else AttributeEngineState.from(snapshot),
+        snapshot.takeIf { it.isPublished() }
     )
 
-    private val temporary = AttributeEngineState()
+    private var temporary: AttributeEngineState? = null
+    internal constructor(context: AttributeUpdateContext) : this(context, null)
+
+    private fun index(): AttributeEngineState {
+        val current = base
+        if (current is AttributeEngineState) return current
+        return (if (current is AttributeUpdateContext) current.workingState
+                else AttributeEngineState.from(checkNotNull(published))).also { base = it }
+    }
 
     override fun addAttribute(
         attributeId: String,
@@ -45,6 +58,8 @@ class DefaultAttributeContainer(
         priority: Int?
     ) {
         val reader = findReader(attributeId) ?: return
+        val base = index()
+        val temporary = temporary ?: AttributeEngineState().also { temporary = it }
         val source = temporary.sourceIndex[sourceId]
 
         val attributes = mergeAttribute(source?.attributes.orEmpty(), attributeId, status, reader.capture)
@@ -65,10 +80,13 @@ class DefaultAttributeContainer(
 
     @Suppress("UNCHECKED_CAST")
     private fun status(attributeId: String): Status<Any>? {
-        val original = base.attributeIndex[attributeId] as? AttributeState<Any>
+        if (temporary == null && published?.canReadMerged(attributeId) == true) {
+            return published[attributeId] as? Status<Any>
+        }
+        val original = index().attributeIndex[attributeId] as? AttributeState<Any>
 
         val extra =
-            temporary.attributeIndex[attributeId] as? AttributeState<Any>
+            temporary?.attributeIndex?.get(attributeId) as? AttributeState<Any>
 
         return when {
             original != null -> original.snapshot(extra)
@@ -78,7 +96,9 @@ class DefaultAttributeContainer(
     }
 
     override fun hasAttribute(attributeId: String): Boolean {
-        return attributeId in base.attributeIndex || attributeId in temporary.attributeIndex
+        val present = if (published != null) published.containsContribution(attributeId)
+            else attributeId in index().attributeIndex
+        return present || temporary?.attributeIndex?.containsKey(attributeId) == true
     }
 
     @Suppress("UNCHECKED_CAST")

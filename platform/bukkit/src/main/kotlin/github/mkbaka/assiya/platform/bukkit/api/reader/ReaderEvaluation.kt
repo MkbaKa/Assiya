@@ -17,13 +17,8 @@ open class ReaderEvaluation(
     /**
      * 已经算出的 placeholder 结果
      */
-    private val results = hashMapOf<String, Double>()
-
-    /**
-     * 正在求值的 placeholder
-     * 防止递归
-     */
-    private val resolving = hashSetOf<String>()
+    // null 标记正在求值，复用结果表检测循环引用。
+    private val results = HashMap<String, Double?>(4)
 
     /**
      * 读取本次求值内的值
@@ -40,16 +35,18 @@ open class ReaderEvaluation(
     protected fun resolve(name: String, calculator: () -> Double): Double {
         results[name]?.let { return it }
 
-        check(resolving.add(name)) {
+        check(!results.containsKey(name)) {
             "Placeholder $name in reader ${reader.id} contains a circular reference"
         }
 
+        results[name] = null
         try {
             val value = calculator()
             results[name] = value
             return value
-        } finally {
-            resolving.remove(name)
+        } catch (failure: Throwable) {
+            results.remove(name)
+            throw failure
         }
     }
 

@@ -10,6 +10,7 @@ import github.mkbaka.assiya.platform.bukkit.api.handler.processor.DamageProcesso
 import github.mkbaka.assiya.platform.bukkit.api.session.AssiyaSession
 import github.mkbaka.assiya.platform.bukkit.api.session.DamageProcessorStack
 import github.mkbaka.assiya.platform.bukkit.internal.config.Config
+import github.mkbaka.assiya.platform.bukkit.internal.equipment.EquipmentPipeline
 import github.mkbaka.assiya.platform.bukkit.internal.script.tools.ScriptListener
 import groovy.transform.CompileStatic
 import org.bukkit.entity.LivingEntity
@@ -20,9 +21,10 @@ import org.bukkit.event.entity.EntityDamageEvent
 import org.bukkit.event.entity.EntityShootBowEvent
 import org.bukkit.event.entity.ProjectileLaunchEvent
 import org.bukkit.projectiles.ProjectileSource
+import java.util.function.Consumer
 
 @CompileStatic
-class Damage {
+class Damage implements Consumer<EntityDamageByEntityEvent> {
 
     private static final String FORCE_METADATA_KEY = "assiya:force"
 
@@ -35,10 +37,17 @@ class Damage {
                     ProjectileSource shooter = projectile.shooter
                     if (!(shooter instanceof LivingEntity)) return
 
+                    if (!EquipmentPipeline.beforeCombat((LivingEntity) shooter)) {
+                        event.cancelled = true
+                        return
+                    }
                     AssiyaSession session = AssiyaAPI.getSessionOrCreate(projectile)
                     AttributeEngineSnapshot shooterSnapshot = AssiyaAPI.getSnapshot((LivingEntity) shooter)
 
-                    AssiyaAPI.addAttributeSnapshot(session, shooterSnapshot)
+                    session.metadata.put("assiya:launch", shooterSnapshot)
+                    AssiyaAPI.addAttributeSnapshot(session, shooterSnapshot).whenComplete { snapshot, error ->
+                        if (error == null) session.metadata.remove("assiya:launch", shooterSnapshot)
+                    }
                 }
                 .register()
 
@@ -53,25 +62,48 @@ class Damage {
         ScriptListener.create(EntityDamageByEntityEvent)
                 .setEventPriority(EventPriority.NORMAL)
                 .setIgnoreCancelled(true)
-                .setHandler { EntityDamageByEntityEvent event ->
-                    handle(event)
-                }
+                .setHandler(new Damage())
                 .register()
 
         ScriptListener.create(EntityDamageByEntityEvent)
                 .setEventPriority(EventPriority.MONITOR)
                 .setIgnoreCancelled(false)
-                .setHandler { EntityDamageByEntityEvent event ->
-                    DamageProcessorStack stack = AssiyaAPI.getSession(event.damager)?.damageProcessorStack
-                    if (stack == null) return
-
-                    DamageProcessor processor = stack.current
-                    TriggerByEventComponent component = processor?.get(TriggerByEventComponent.@Key)
-                    if (component != null && component.event.is(event)) {
-                        stack.pop()
-                    }
-                }
+                .setHandler(new Cleanup())
                 .register()
+    }
+
+    private static final class Cleanup implements Consumer<EntityDamageByEntityEvent> {
+        @Override
+        void accept(EntityDamageByEntityEvent event) {
+            DamageProcessorStack stack = AssiyaAPI.getSession(event.damager)?.damageProcessorStack
+            if (stack == null) return
+            DamageProcessor processor = stack.current
+            TriggerByEventComponent component = processor?.get(TriggerByEventComponent.@Key)
+            if (component != null && component.event.is(event)) stack.pop()
+        }
+    }
+
+    private static final class Setup implements Consumer<ProcessorComponentBuilder> {
+        final EntityDamageByEntityEvent event
+        final double vanilla
+        final Float force
+
+        Setup(EntityDamageByEntityEvent event, double vanilla, Float force) {
+            this.event = event
+            this.vanilla = vanilla
+            this.force = force
+        }
+
+        @Override
+        void accept(ProcessorComponentBuilder builder) {
+            builder.add(force == null ? new TriggerByEventComponent(event) : new TriggerByEventComponent(event, force))
+            builder.get(DamageMultipleComponent.@Key).setDamage('vanilla', vanilla)
+        }
+    }
+
+    @Override
+    void accept(EntityDamageByEntityEvent event) {
+        handle(event)
     }
 
     private static void handle(EntityDamageByEntityEvent event) {
@@ -87,6 +119,12 @@ class Damage {
         if (assiyaSession?.damageMetaStack?.current != null) return
 
         LivingEntity defender = (LivingEntity) event.entity
+        if (!EquipmentPipeline.beforeCombat(defender) ||
+                (event.damager instanceof LivingEntity && !EquipmentPipeline.beforeCombat((LivingEntity) event.damager))) {
+            // 较早的写入仍在执行时，不阻塞所属线程，也不使用旧装备结算。
+            event.cancelled = true
+            return
+        }
         double vanillaDamage = Config.global.VANILLA_DAMAGE ? event.finalDamage : 0.0d
         DamageProcessor processor
 
@@ -106,20 +144,14 @@ class Damage {
             if (force == null) force = 1.0f
 
             processor = DamageProcessor.ofProjectile(
-                    projectile, defender, shooter as LivingEntity, force
-            ) { ProcessorComponentBuilder builder ->
-                builder.add(new TriggerByEventComponent(event, force))
-                builder.get(DamageMultipleComponent.@Key).setDamage('vanilla', vanillaDamage)
-            }
+                    projectile, defender, shooter as LivingEntity, force, new Setup(event, vanillaDamage, force)
+            )
         } else {
             // 正常攻击伤害
             if (!(event.damager instanceof LivingEntity)) return
 
             LivingEntity attacker = (LivingEntity) event.damager
-            processor = DamageProcessor.of(attacker, defender) { ProcessorComponentBuilder builder ->
-                builder.add(new TriggerByEventComponent(event))
-                builder.get(DamageMultipleComponent.@Key).setDamage('vanilla', vanillaDamage)
-            }
+            processor = DamageProcessor.of(attacker, defender, new Setup(event, vanillaDamage, null))
         }
 
         // 由普通攻击触发的 processor 保留到 MONITOR 再清理

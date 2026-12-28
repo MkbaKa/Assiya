@@ -5,6 +5,7 @@ import github.mkbaka.assiya.common.handler.ForkableComponent
 import github.mkbaka.assiya.common.handler.ProcessorComponent
 import github.mkbaka.assiya.common.handler.ProcessorComponentBuilder
 import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
+import github.mkbaka.assiya.platform.bukkit.internal.config.FormulaManager
 import github.mkbaka.assiya.platform.bukkit.api.handler.BukkitProcessor
 import github.mkbaka.assiya.platform.bukkit.api.handler.component.*
 import github.mkbaka.assiya.platform.bukkit.internal.registry.HandlerRegistry
@@ -19,9 +20,48 @@ import java.util.function.Consumer
  * 可以通过 [HandlerRegistry.select] 提前筛出允许执行的 subscriber
  */
 class DamageProcessor(
-    override val components: Map<ProcessorComponent.Key<*>, ProcessorComponent>,
+    components: Map<ProcessorComponent.Key<*>, ProcessorComponent>,
     val subscribers: List<Subscriber>? = null
 ) : BukkitProcessor {
+
+    private val formulas = FormulaManager.current()
+
+    // 只索引工厂自己构造的副本。通过公开构造器传入的表和外部已取得的表均可变。
+    private val table = components
+    private var hot: Hot? = null
+    override val components: Map<ProcessorComponent.Key<*>, ProcessorComponent>
+        get() {
+            hot = null
+            return table
+        }
+
+    private class Hot(table: Map<ProcessorComponent.Key<*>, ProcessorComponent>) {
+        val cancel = table[CancellableComponent]
+        val cancelledAttributes = table[CancellableAttributeComponent]
+        val attacker = table[TriggerComponent]
+        val target = table[TargetComponent]
+        val damage = table[DamageMultipleComponent]
+        val callbacks = table[CallbackComponent]
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    override fun <C : ProcessorComponent> get(key: ProcessorComponent.Key<C>): C? {
+        val slots = hot ?: return table[key] as C?
+        return when {
+            key === CancellableComponent -> slots.cancel
+            key === CancellableAttributeComponent -> slots.cancelledAttributes
+            key === TriggerComponent -> slots.attacker
+            key === TargetComponent -> slots.target
+            key === DamageMultipleComponent -> slots.damage
+            key === CallbackComponent -> slots.callbacks
+            else -> table[key]
+        } as C?
+    }
+
+    override fun formula(id: String, variables: Map<String, Any?>): Double {
+        val formula = formulas[id] ?: throw IllegalArgumentException("Unknown formula $id")
+        return formula.invoke(variables::get)
+    }
 
     constructor(pcb: Consumer<ProcessorComponentBuilder>) : this(
         ProcessorComponentBuilder().apply(pcb::accept).build()
@@ -54,7 +94,7 @@ class DamageProcessor(
     fun fork(builder: Consumer<ProcessorComponentBuilder>? = null): DamageProcessor {
         val pcb = ProcessorComponentBuilder()
 
-        for (component in components.values) {
+        for (component in table.values) {
             val forkable = component as? ForkableComponent<*> ?: continue
             pcb += forkable.fork()
         }
@@ -85,13 +125,12 @@ class DamageProcessor(
             defenderSnapshot: AttributeEngineSnapshot = AssiyaAPI.getSnapshot(defender),
             builder: Consumer<ProcessorComponentBuilder>? = null
         ): DamageProcessor {
-            return DamageProcessor(subscribers) { pcb ->
-                pcb += BukkitProcessor.defaults()
-                pcb += TriggerComponent(attacker, attackerSnapshot)
-                pcb += TargetDefaultComponent(defender, defenderSnapshot)
-                pcb += DamageMultipleComponent()
-                builder?.accept(pcb)
-            }
+            val pcb = BukkitProcessor.defaults()
+            pcb += TriggerComponent(attacker, attackerSnapshot)
+            pcb += TargetDefaultComponent(defender, defenderSnapshot)
+            pcb += DamageMultipleComponent()
+            builder?.accept(pcb)
+            return DamageProcessor(pcb.build(), subscribers).also { it.hot = Hot(it.table) }
         }
 
         @JvmStatic
@@ -102,7 +141,8 @@ class DamageProcessor(
             force: Float,
             builder: Consumer<ProcessorComponentBuilder>?
         ): DamageProcessor {
-            return ofSnapshot(projectile, defender) { pcb ->
+            val launch = AssiyaAPI.getSession(projectile)?.getMetadata<AttributeEngineSnapshot>("assiya:launch")
+            return ofSnapshot(projectile, defender, attackerSnapshot = launch ?: AssiyaAPI.getSnapshot(projectile)) { pcb ->
                 pcb += ProjectileComponent(
                     TriggerComponent(shooter, AssiyaAPI.getSnapshot(shooter)),
                     pcb[TriggerComponent]!!,
@@ -120,13 +160,12 @@ class DamageProcessor(
             attackerSnapshot: AttributeEngineSnapshot = AssiyaAPI.getSnapshot(attacker),
             builder: Consumer<ProcessorComponentBuilder>? = null
         ): DamageProcessor {
-            return DamageProcessor(subscribers) { pcb ->
-                pcb += BukkitProcessor.defaults()
-                pcb += TriggerComponent(attacker, attackerSnapshot)
-                pcb += TargetLazyComponent()
-                pcb += DamageMultipleComponent()
-                builder?.accept(pcb)
-            }
+            val pcb = BukkitProcessor.defaults()
+            pcb += TriggerComponent(attacker, attackerSnapshot)
+            pcb += TargetLazyComponent()
+            pcb += DamageMultipleComponent()
+            builder?.accept(pcb)
+            return DamageProcessor(pcb.build(), subscribers)
         }
 
     }

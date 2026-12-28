@@ -12,6 +12,8 @@ object ItemReaderRegistry : NamedRegistry<ItemReader>("物品读取器") {
         register("lore", LoreItemReader)
     }
 
+    internal fun onlyLore() = elements.size == 1 && elements["lore"] === LoreItemReader
+
     fun read(item: ItemStack?): List<AttributeSourcePart> {
         if (item == null || item.isAir) return emptyList()
 

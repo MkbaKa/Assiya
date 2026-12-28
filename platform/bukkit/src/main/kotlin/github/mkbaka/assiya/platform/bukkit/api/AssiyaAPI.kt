@@ -126,7 +126,7 @@ object AssiyaAPI {
      */
     @JvmStatic
     fun getSnapshot(entity: Entity): AttributeEngineSnapshot {
-        return getSession(entity)?.attribute?.snapshot ?: AttributeEngineSnapshot.EMPTY
+        return getSession(entity)?.takeIf { it.hasAttribute }?.attribute?.snapshot ?: AttributeEngineSnapshot.EMPTY
     }
 
     /**

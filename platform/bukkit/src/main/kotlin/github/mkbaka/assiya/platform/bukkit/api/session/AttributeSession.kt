@@ -9,6 +9,7 @@ import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
 import github.mkbaka.assiya.platform.bukkit.api.condition.ConditionContextImpl
 import github.mkbaka.assiya.platform.bukkit.internal.config.Config
 import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine
+import github.mkbaka.assiya.platform.bukkit.internal.feature.BukkitAttributeEngine
 import github.mkbaka.assiya.platform.bukkit.internal.registry.AssiyaSessionRegistry
 import github.mkbaka.assiya.platform.bukkit.internal.util.logEx
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -61,6 +62,11 @@ class AttributeSession(
 
     fun submit(vararg actions: AttributeEngineAction) {
         engine.push(*actions)
+    }
+
+    internal fun submitEquipment(actions: List<AttributeEngineAction>, immediate: Boolean) {
+        if (immediate && engine is BukkitAttributeEngine && engine.tryEquipment(actions)) return
+        engine.push(*actions.toTypedArray())
     }
 
     override fun close() {

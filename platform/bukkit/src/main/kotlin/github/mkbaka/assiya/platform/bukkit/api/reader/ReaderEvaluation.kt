@@ -15,7 +15,7 @@ open class ReaderEvaluation(
 ) {
 
     /**
-     * 已经算出的 placeholder 结果
+     * 已登记的 placeholder 中, null 表示正在求值, 非空值是本次共享的结果.
      */
     private val results = HashMap<String, Double?>(4)
 

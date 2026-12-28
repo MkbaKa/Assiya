@@ -2,7 +2,7 @@ package github.mkbaka.assiya.common.formula
 
 class Formula(
     val id: String,
-    private val postfix: List<FormulaToken>
+    internal val postfix: List<FormulaToken>
 ) {
 
     fun invoke(resolve: (String) -> Any?): Double {
@@ -17,7 +17,7 @@ class Formula(
                 is FormulaToken.Variable -> {
                     val value = resolve(token.name)
                         ?: throw IllegalArgumentException("Formula $id has invalid variable ${token.name}")
-                    stack[size++] = if (value is Double) value else value.toString().toDouble()
+                    stack[size++] = value.toFormulaNumber()
                 }
 
                 // 运算符
@@ -43,6 +43,8 @@ class Formula(
     }
 
 }
+
+internal fun Any.toFormulaNumber(): Double = if (this is Double) this else toString().toDouble()
 
 sealed interface FormulaToken {
 

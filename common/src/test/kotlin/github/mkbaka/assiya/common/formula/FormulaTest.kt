@@ -23,12 +23,12 @@ class FormulaTest {
     }
 
     @Test
-    fun publicApplyPropertiesStillDelegateToOperations() {
-        assertEquals(6.0, FormulaOperator.SUBTRACT.apply(10.0, 4.0))
-        assertEquals(-4.0, FormulaOperator.NEGATE.apply(10.0, 4.0))
+    fun operatorsAndFunctionsAcceptTwoPrimitiveOperands() {
+        assertEquals(6.0, FormulaOperator.SUBTRACT.operation.applyAsDouble(10.0, 4.0))
+        assertEquals(-4.0, FormulaOperator.NEGATE.operation.applyAsDouble(10.0, 4.0))
         assertEquals(2, FormulaFunction.MIN.params)
-        assertEquals(4.0, FormulaFunction.MIN.apply(listOf(10.0, 4.0)))
-        assertEquals(8.0, FormulaFunction.RANDOM.apply(listOf(8.0, 8.0)))
+        assertEquals(4.0, FormulaFunction.MIN.operation.applyAsDouble(10.0, 4.0))
+        assertEquals(8.0, FormulaFunction.RANDOM.operation.applyAsDouble(8.0, 8.0))
     }
 
 }

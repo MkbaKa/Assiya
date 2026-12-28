@@ -8,7 +8,7 @@ import java.util.function.DoubleBinaryOperator
  */
 enum class FormulaFunction(
     val id: String,
-    internal val operation: DoubleBinaryOperator
+    val operation: DoubleBinaryOperator
 ) {
 
     RANDOM("random", { from, to -> from + (to - from) * ThreadLocalRandom.current().nextDouble() }),
@@ -20,7 +20,6 @@ enum class FormulaFunction(
     ;
 
     val params = 2
-    val apply: (List<Double>) -> Double = { operation.applyAsDouble(it[0], it[1]) }
 
     companion object {
 

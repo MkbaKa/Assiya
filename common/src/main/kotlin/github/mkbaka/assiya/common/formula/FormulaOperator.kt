@@ -11,7 +11,7 @@ enum class FormulaOperator(
     val priority: Int,
     val rightAssociative: Boolean = false,
     val unary: Boolean = false,
-    internal val operation: DoubleBinaryOperator
+    val operation: DoubleBinaryOperator
 ) {
 
     ADD('+', 1, operation = { l, r -> l + r }),
@@ -23,8 +23,6 @@ enum class FormulaOperator(
     NEGATE('-', 4, rightAssociative = true, unary = true, operation = { _, r -> -r }),
 
     ;
-
-    val apply: (Double, Double) -> Double = operation::applyAsDouble
 
     companion object {
 

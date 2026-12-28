@@ -8,12 +8,10 @@ import org.bukkit.inventory.ItemStack
 
 object LoreItemReader : ItemReader {
 
-    private val direct = try {
-        Class.forName("io.papermc.paper.datacomponent.DataComponentTypes", false, javaClass.classLoader).getField("LORE")
-        PaperLore()
-    } catch (_: ReflectiveOperationException) {
-        null
-    }
+    // 用 Bukkit API 的类加载器检查组件支持, 旧服无需加载 PaperLore 及其依赖.
+    private val direct = ItemStack::class.java
+        .getResource("/io/papermc/paper/datacomponent/DataComponentTypes.class")
+        ?.let { PaperLore() }
 
     override fun read(item: ItemStack): AttributeSourcePart? {
         val lines = direct?.read(item) ?: item.itemMeta?.lore.orEmpty().uncolored()

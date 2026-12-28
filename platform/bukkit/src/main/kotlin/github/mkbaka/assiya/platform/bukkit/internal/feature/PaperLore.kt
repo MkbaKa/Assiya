@@ -15,7 +15,7 @@ internal class PaperLore {
     }
 
     // 保留空行和原始行号. 翻译等特殊组件以及内嵌颜色码交给 ItemMeta 按服务器规则转换.
-    internal fun plainLines(lines: List<Component>): List<String>? {
+    fun plainLines(lines: List<Component>): List<String>? {
         val result = ArrayList<String>(lines.size)
         for (line in lines) {
             if (line !is TextComponent) return null

@@ -64,7 +64,7 @@ object FoliaCompat {
     @JvmStatic
     fun isOwnedByCurrentRegion(entity: Entity): Boolean = Bukkit.isOwnedByCurrentRegion(entity)
 
-    internal fun owns(entity: Entity): Boolean =
+    fun owns(entity: Entity): Boolean =
         if (isFolia) isOwnedByCurrentRegion(entity) else Bukkit.isPrimaryThread()
 
 }

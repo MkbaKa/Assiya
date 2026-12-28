@@ -36,7 +36,7 @@ class CombatState(private val session: AssiyaSession) {
         joinOwned(owner, target?.uniqueId, target, durationTicks)
     }
 
-    internal fun joinProjectileTarget(owner: Entity, id: UUID, durationTicks: Long) {
+    fun joinProjectileTarget(owner: Entity, id: UUID, durationTicks: Long) {
         if (session.owner === owner && FoliaCompat.owns(owner)) joinOwned(owner, id, null, durationTicks)
     }
 
@@ -111,15 +111,21 @@ class CombatState(private val session: AssiyaSession) {
 
         private const val TASK_ID = "assiya:combat-state"
 
-        // Folia 的区域 tick 不随实体迁移, 旧版 Paper 没有 getCurrentTick. 两者均按原延迟重排.
-        private val hasServerTick = !FoliaCompat.isFolia() && try {
-            Bukkit::class.java.getMethod("getCurrentTick")
-            true
-        } catch (_: NoSuchMethodException) {
-            false
-        }
+        // Folia 的区域 tick 不随实体迁移. Paper 在主线程首次取值时判断是否支持服务器 tick.
+        private var hasServerTick: Boolean? = if (FoliaCompat.isFolia()) false else null
 
-        private fun currentTick(): Int? = if (hasServerTick) Bukkit.getCurrentTick() else null
+        private fun currentTick(): Int? {
+            if (hasServerTick == false) return null
+            if (hasServerTick == true) return Bukkit.getCurrentTick()
+
+            val tick = try {
+                Bukkit.getCurrentTick()
+            } catch (_: NoSuchMethodError) {
+                null
+            }
+            hasServerTick = tick != null
+            return tick
+        }
 
         init {
             EntityTaskAPI.registerTaskKt(

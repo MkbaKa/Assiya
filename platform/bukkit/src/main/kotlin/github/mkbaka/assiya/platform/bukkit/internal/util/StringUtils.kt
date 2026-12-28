@@ -24,11 +24,13 @@ object StringUtils {
 
     @JvmStatic
     fun String.colored(): String {
+        if ('&' !in this) return this
         return ChatColor.translateAlternateColorCodes('&', this)
     }
 
     @JvmStatic
     fun String.uncolored(): String {
+        if (ChatColor.COLOR_CHAR !in this) return this
         return ChatColor.stripColor(this)!!
     }
 
@@ -54,44 +56,25 @@ object StringUtils {
         }
 
         require(prefix != suffix) { "Prefix and suffix must be different characters" }
+        return expand(prefix, suffix) { variables[it] }
+    }
 
-        val result = StringBuilder(this.length)
-        val variable = StringBuilder()
-
-        var insidePlaceholder = false
-
-        for (ch in this) {
-            if (insidePlaceholder) {
-                if (ch == suffix) {
-                    insidePlaceholder = false
-                    val key = variable.toString()
-                    variable.setLength(0)
-                    val replacement = variables[key]
-                    if (replacement == null) {
-                        result.append(prefix).append(key).append(suffix)
-                    } else {
-                        result.append(replacement)
-                    }
-                } else {
-                    variable.append(ch)
-                }
-                continue
+    internal inline fun String.expand(prefix: Char, suffix: Char, resolve: (String) -> String?): String {
+        var start = indexOf(prefix)
+        if (start < 0) return this
+        val result = StringBuilder(length + 16)
+        var copied = 0
+        while (start >= 0) {
+            val end = indexOf(suffix, start + 1)
+            if (end < 0) break
+            val value = resolve(substring(start + 1, end))
+            if (value != null) {
+                result.append(this, copied, start).append(value)
+                copied = end + 1
             }
-
-            if (ch == prefix) {
-                insidePlaceholder = true
-                variable.setLength(0)
-                continue
-            }
-
-            result.append(ch)
+            start = indexOf(prefix, end + 1)
         }
-
-        if (insidePlaceholder) {
-            result.append(prefix).append(variable)
-        }
-
-        return result.toString()
+        return if (copied == 0) this else result.append(this, copied, length).toString()
     }
 
 }

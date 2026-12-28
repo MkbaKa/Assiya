@@ -62,6 +62,7 @@ object ScriptTools {
 
         val attackerMessage = messages.getString("attacker")
         val entityMessage = messages.getString("entity")
+        if (attackerMessage.isNullOrEmpty() && entityMessage.isNullOrEmpty()) return
 
         val attacker = getAttacker(processor)
         val entity = processor[TargetComponent]?.entity

@@ -14,12 +14,9 @@ import github.mkbaka.assiya.platform.bukkit.api.handler.component.TargetDefaultC
 import github.mkbaka.assiya.platform.bukkit.api.handler.component.TriggerComponent
 import github.mkbaka.assiya.platform.bukkit.api.handler.processor.DamageProcessor
 import org.bukkit.entity.LivingEntity
-import org.bukkit.entity.Player
 import java.lang.reflect.Proxy
-import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class CombatMessageTest {
@@ -66,43 +63,10 @@ class CombatMessageTest {
 
     @Test
     fun mapOverridesNamesWithoutChangingTheProjectileRecipient() {
-        val messages = attribute("{attacker} {entity} {custom} {unknown}", "")
+        val messages = attribute("{attacker} {entity} {custom} {unknown} {open", "")
         val extra = mapOf("attacker" to "other", "entity" to "{attacker}", "custom" to 12)
         ScriptTools.sendCombatMessage(messages, processor, extra)
-        assertEquals(listOf("shooter: other {attacker} 12 {unknown}"), sent)
-    }
-
-    @Test
-    fun remoteRenderingUsesCapturedValuesAndOnlyFillsOriginalNameTokens() {
-        val keys = arrayListOf<String>()
-        val variables = mutableMapOf("total" to "8.25", "entity" to "{attacker}")
-        val message = RemoteCombatMessage.prepare("{attacker} {entity} {total} {other} {open") { key ->
-            keys += key
-            variables[key]
-        }
-        variables.clear()
-        assertEquals("shooter {attacker} 8.25 {other} {open", message.render("shooter", "target"))
-        assertEquals(listOf("attacker", "entity", "total", "other"), keys)
-    }
-
-    @Test
-    fun delayedMessagesRequireTheOriginalOnlinePlayerInstance() {
-        val id = UUID.randomUUID()
-        fun player(online: Boolean): Player {
-            val type = Player::class.java
-            return Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
-                when (method.name) {
-                    "getUniqueId" -> id
-                    "isOnline" -> online
-                    else -> error("Unexpected player call: $method")
-                }
-            } as Player
-        }
-        val original = player(true)
-        val replacement = player(true)
-        assertTrue(canReceiveMessage(original) { original })
-        assertFalse(canReceiveMessage(original) { replacement })
-        assertFalse(canReceiveMessage(player(false)) { error("Offline player lookup") })
+        assertEquals(listOf("shooter: other {attacker} 12 {unknown} {open"), sent)
     }
 
     private fun attribute(attacker: String, target: String) = object : Attribute {

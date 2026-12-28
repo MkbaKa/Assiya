@@ -29,7 +29,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 
 class DefaultAttributeEngineTest {
 
@@ -94,7 +93,7 @@ class DefaultAttributeEngineTest {
 
     @Test
     fun cancellationAndMergeFailureLeaveNoChangesForTheNextRefresh() = withEngine {
-        val original = flush(update("a", values(1.0), 1.hours), update("b", values(2.0)))
+        val original = flush(update("a", values(1.0)), update("b", values(2.0)))
         push(update("pending", values(100.0)))
         pre = { context ->
             context.remove("a")
@@ -109,7 +108,7 @@ class DefaultAttributeEngineTest {
             Capture(mapOf("base" to Capture.Entry(Operation<Double> { _, _ -> error("merge") }, Value.Number)))
         )
         assertFailsWith<IllegalStateException> {
-            flush(RemoveSource("a"), update("new", mapOf("broken" to broken), 1.hours))
+            flush(RemoveSource("a"), update("new", mapOf("broken" to broken)))
         }
         assertSame(original, snapshot())
         assertSame(original, commits.single().second)
@@ -117,7 +116,30 @@ class DefaultAttributeEngineTest {
         assertEquals(7.0, next.read("hp", "base"))
         assertEquals(3L, next.sources.getValue("c").sequence)
         assertTrue(posts.isEmpty())
-        assertEquals(listOf("a"), scheduledSources())
+    }
+
+    @Test
+    fun failedPublicationPreservesTheOriginalExpirationAndDiscardsTheNewOne() = withEngine {
+        val replacement = CompletableDeferred<AttributeEngineSnapshot>()
+        val expired = CompletableDeferred<AttributeEngineSnapshot>()
+        pre = {
+            failPublication = !replacement.isCompleted
+            true
+        }
+        post = { expired.complete(snapshot()) }
+
+        // 同一批先发布初始来源, 再尝试交换到期安排. 定时器在整批结束后才有机会处理到期.
+        push(
+            update("temporary", values(1.0), Duration.ZERO),
+            update("stable", values(2.0)),
+            Refresh(false),
+            RemoveSource("temporary"),
+            update("stable", values(3.0), Duration.ZERO),
+            Refresh(reply = replacement)
+        )
+        assertFailsWith<IllegalStateException> { replacement.await() }
+        assertEquals(setOf("stable"), expired.await().sources.keys)
+        assertEquals(listOf("temporary"), posts.map { it.first })
     }
 
     @Test
@@ -304,8 +326,6 @@ class DefaultAttributeEngineTest {
             push(*commands, Refresh(reply = reply))
             return reply.await()
         }
-
-        fun scheduledSources() = expiration.expiredSourceIds(Long.MAX_VALUE)
 
         override fun refresh(action: Refresh, context: AttributeUpdateContext): AttributeEngineSnapshot {
             if (action.triggerEvent && !pre(context)) return snapshot()

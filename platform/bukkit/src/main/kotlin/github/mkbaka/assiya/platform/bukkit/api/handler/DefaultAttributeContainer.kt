@@ -1,6 +1,5 @@
 package github.mkbaka.assiya.platform.bukkit.api.handler
 
-import github.mkbaka.assiya.common.base.Capture
 import github.mkbaka.assiya.common.base.Status
 import github.mkbaka.assiya.common.engine.AttributeUpdateContext
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
@@ -75,21 +74,11 @@ class DefaultAttributeContainer : AttributeContainer {
         priority: Int?
     ) {
         val reader = findReader(attributeId) ?: return
-        addAttribute(attributeId, status, sourceId, priority, reader.capture)
-    }
-
-    internal fun addAttribute(
-        attributeId: String,
-        status: Status<Any>,
-        sourceId: String,
-        priority: Int?,
-        capture: Capture<Any>
-    ) {
         val base = index()
         val temporary = temporary ?: AttributeEngineState().also { this.temporary = it }
         val source = temporary.sourceIndex[sourceId]
 
-        val attributes = mergeAttribute(source?.attributes.orEmpty(), attributeId, status, capture)
+        val attributes = mergeAttribute(source?.attributes.orEmpty(), attributeId, status, reader.capture)
 
         // 让临时来源的 sequence 与 base 同步
         // 这样 update 时 patch 的 sequence 就不会跑到 base 前面 导致新值比旧值先计算
@@ -106,7 +95,7 @@ class DefaultAttributeContainer : AttributeContainer {
     }
 
     @Suppress("UNCHECKED_CAST")
-    internal fun status(attributeId: String): Status<*>? {
+    private fun status(attributeId: String): Status<*>? {
         val extra = temporary?.attributeIndex?.get(attributeId) as? AttributeState<Any>
         val snapshot = snapshot
         if (extra == null && snapshot?.isPublished() == true) return snapshot[attributeId]

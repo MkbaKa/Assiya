@@ -2,7 +2,6 @@ package github.mkbaka.assiya.platform.bukkit.internal.feature
 
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
-import github.mkbaka.assiya.platform.bukkit.api.session.AssiyaSession
 import github.mkbaka.assiya.platform.bukkit.internal.config.Config
 import github.mkbaka.assiya.platform.bukkit.internal.util.EntityTypeIds
 import org.bukkit.entity.Entity
@@ -20,7 +19,11 @@ object ProjectileInheritance {
     fun launch(projectile: Projectile, shooter: LivingEntity) {
         if (EntityTypeIds.excluded(projectile, Config.global.PROJECTILE_INHERITANCE_EXCLUDED_TYPES)) return
         val session = AssiyaAPI.getSessionOrCreate(projectile)
-        inherit(session, shooterSnapshot(shooter))
+        val launch = Launch(shooterSnapshot(shooter))
+        session.metadata[LAUNCH] = launch
+        AssiyaAPI.addAttributeSnapshot(session, launch.snapshot).whenComplete { _, _ ->
+            session.metadata.remove(LAUNCH, launch)
+        }
     }
 
     // 射手可能已跨区. 只按 UUID 取会话并核对身份, 不在命中区域查询射手的实时状态.
@@ -28,14 +31,6 @@ object ProjectileInheritance {
         val session = AssiyaAPI.getSession(shooter.uniqueId)
         if (session == null || session.owner !== shooter || !session.hasAttribute) return AttributeEngineSnapshot.EMPTY
         return session.attribute.snapshot
-    }
-
-    internal fun inherit(session: AssiyaSession, snapshot: AttributeEngineSnapshot) {
-        val launch = Launch(snapshot)
-        session.metadata[LAUNCH] = launch
-        AssiyaAPI.addAttributeSnapshot(session, snapshot).whenComplete { _, _ ->
-            session.metadata.remove(LAUNCH, launch)
-        }
     }
 
     internal fun projectileSnapshot(projectile: Projectile): AttributeEngineSnapshot {

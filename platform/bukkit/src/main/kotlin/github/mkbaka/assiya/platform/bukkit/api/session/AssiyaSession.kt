@@ -68,7 +68,7 @@ class AssiyaSession(
         }
     }
 
-    internal fun installAttribute(engine: AttributeEngine): Entity? {
+    private fun installAttribute(engine: AttributeEngine): Entity? {
         synchronized(this) {
             if (hasAttribute && attribute.uses(engine)) return null
 

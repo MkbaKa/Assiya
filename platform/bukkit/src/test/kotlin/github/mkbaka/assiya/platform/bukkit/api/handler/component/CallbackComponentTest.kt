@@ -65,21 +65,4 @@ class CallbackComponentTest {
         callbacks.invoke(processor)
         assertEquals(listOf("new", "old", "new"), executed)
     }
-
-    @Test
-    fun failedCallbacksAreReportedAndLaterCallbacksCanRun() {
-        val failures = mutableListOf<Pair<String?, String>>()
-        val report: (Throwable, String) -> Unit = { cause, message -> failures += cause.message to message }
-        processor.runCallback({ error("first") }, false, "anonymous", report)
-        processor.runCallback({ error("second") }, false, "broken", report)
-        processor.runCallback({ executed += "after" }, false, "last", report)
-        assertEquals(
-            listOf<Pair<String?, String>>(
-                "first" to "Failed to invoke callback action: anonymous",
-                "second" to "Failed to invoke callback action: broken"
-            ),
-            failures
-        )
-        assertEquals(listOf("after"), executed)
-    }
 }

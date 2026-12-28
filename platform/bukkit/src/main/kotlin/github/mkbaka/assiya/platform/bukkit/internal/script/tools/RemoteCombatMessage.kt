@@ -8,7 +8,6 @@ import github.mkbaka.assiya.platform.bukkit.internal.util.StringUtils.scanVariab
 import org.bukkit.Bukkit
 import org.bukkit.entity.Entity
 import org.bukkit.entity.Player
-import java.util.UUID
 
 // 命中回调内按原模板的出现顺序固定额外变量. 交给实体线程的只有文本和名称需求,
 // 不跨区读取 processor, 也不把变量值里恰好出现的花括号再当作模板解析.
@@ -41,7 +40,7 @@ internal class RemoteCombatMessage(
         }
     }
 
-    fun render(attacker: String?, entity: String?): String {
+    private fun render(attacker: String?, entity: String?): String {
         var index = 0
         return template.replaceVariables { key ->
             values[index++] ?: when (key) {
@@ -84,6 +83,6 @@ internal fun onMessageRecipient(entity: Entity, action: (Entity) -> Unit) {
 }
 
 // 只在实体所属线程调用. 同一 UUID 重新上线后不能把旧消息交给新 Player.
-internal fun canReceiveMessage(entity: Entity, currentPlayer: (UUID) -> Player? = Bukkit::getPlayer): Boolean {
-    return entity !is Player || entity.isOnline && currentPlayer(entity.uniqueId) === entity
+private fun canReceiveMessage(entity: Entity): Boolean {
+    return entity !is Player || entity.isOnline && Bukkit.getPlayer(entity.uniqueId) === entity
 }

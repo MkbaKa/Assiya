@@ -48,14 +48,13 @@ class AttributeExpirationScheduler(
         }
     }
 
-    fun expiredSourceIds(): List<String> = expiredSourceIds(System.currentTimeMillis())
-
-    internal fun expiredSourceIds(now: Long): List<String> {
+    fun expiredSourceIds(): List<String> {
         timerJob?.cancel()
         timerJob = null
         scheduledExpireAt = null
         dirty = true
 
+        val now = System.currentTimeMillis()
         val hasNewExpiration = expireAts.any { (id, expireAt) ->
             expireAt <= now && id !in checkedExpiredSources && id !in retryAts
         }

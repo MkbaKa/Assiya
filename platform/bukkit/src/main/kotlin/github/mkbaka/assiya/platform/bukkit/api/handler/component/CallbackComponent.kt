@@ -53,12 +53,21 @@ class CallbackComponent(
     }
 
     fun invoke(processor: BukkitProcessor) {
+        fun runCallback(action: Runnable, ignoreCancelled: Boolean, id: String) {
+            if (!ignoreCancelled && processor[CancellableComponent]?.isCancelled == true) return
+            try {
+                action.run()
+            } catch (e: Throwable) {
+                logEx(e, "Failed to invoke callback action: $id")
+            }
+        }
+
         anonymous?.let {
-            processor.runCallback(it, ignoreCancelledForAnonymous, "anonymous", ::logEx)
+            runCallback(it, ignoreCancelledForAnonymous, "anonymous")
             return
         }
         for (callback in container?.loop ?: return) {
-            processor.runCallback(callback.action, callback.ignoreCancelled, callback.id, ::logEx)
+            runCallback(callback.action, callback.ignoreCancelled, callback.id)
         }
     }
 
@@ -90,18 +99,4 @@ class CallbackComponent(
 
     companion object Key : ProcessorComponent.Key<CallbackComponent>
 
-}
-
-internal inline fun BukkitProcessor.runCallback(
-    action: Runnable,
-    ignoreCancelled: Boolean,
-    id: String,
-    reportFailure: (Throwable, String) -> Unit
-) {
-    if (!ignoreCancelled && this[CancellableComponent]?.isCancelled == true) return
-    try {
-        action.run()
-    } catch (e: Throwable) {
-        reportFailure(e, "Failed to invoke callback action: $id")
-    }
 }

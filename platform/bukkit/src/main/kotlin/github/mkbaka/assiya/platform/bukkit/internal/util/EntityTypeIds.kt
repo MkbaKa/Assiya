@@ -7,14 +7,13 @@ import java.lang.reflect.Modifier
 
 internal object EntityTypeIds {
 
-    @Suppress("DEPRECATION")
     fun excluded(entity: Entity, ids: Set<String>): Boolean {
         if (ids.isEmpty()) return false
         val type = entity.type
         val id = if (type == EntityType.UNKNOWN) {
             unknownId(entity)
         } else {
-            typeKey(type) ?: legacyId(type.getName(), type.name)
+            typeKey(type) ?: legacyId(type)
         }
         return id != null && id in ids
     }
@@ -22,8 +21,9 @@ internal object EntityTypeIds {
     // 1.12.2 的 EntityType 尚未实现 Keyed. 保留运行时的接口检查.
     private fun typeKey(type: Enum<*>): String? = (type as? Keyed)?.key?.toString()
 
-    fun legacyId(bukkitName: String?, enumName: String): String? {
-        val name = bukkitName ?: return when (enumName) {
+    @Suppress("DEPRECATION")
+    private fun legacyId(type: EntityType): String? {
+        val name = type.getName() ?: return when (type.name) {
             "TIPPED_ARROW" -> "minecraft:arrow"
             "LINGERING_POTION" -> "minecraft:potion"
             else -> null

@@ -7,7 +7,6 @@ import github.mkbaka.bukkitksp.annotation.Awake
 import github.mkbaka.bukkitksp.annotation.LifeCycle
 import org.bukkit.entity.Entity
 import java.util.UUID
-import java.util.concurrent.ConcurrentMap
 
 object AssiyaSessionRegistry : Registry<UUID, AssiyaSession>() {
 
@@ -18,8 +17,15 @@ object AssiyaSessionRegistry : Registry<UUID, AssiyaSession>() {
 
     operator fun get(entity: Entity): AssiyaSession? = get(entity.uniqueId)
 
-    fun getOrCreate(owner: Entity): AssiyaSession = elements.getOrCreateSession(owner) { session ->
+    fun getOrCreate(owner: Entity): AssiyaSession {
+        val id = owner.uniqueId
+        elements[id]?.let { return it }
+
+        // 先登记, 再由登记成功的线程派发事件. 监听器重入时能查到同一会话.
+        val session = AssiyaSession(owner)
+        elements.putIfAbsent(id, session)?.let { return it }
         AssiyaSessionInitEvent(session, owner).call()
+        return session
     }
 
     fun remove(ownerId: UUID): AssiyaSession? =
@@ -43,18 +49,4 @@ object AssiyaSessionRegistry : Registry<UUID, AssiyaSession>() {
         }
     }
 
-}
-
-// 先登记, 再由登记成功的线程通知. 通知期间重入查询也能取得同一会话.
-@JvmSynthetic
-internal inline fun ConcurrentMap<UUID, AssiyaSession>.getOrCreateSession(
-    owner: Entity,
-    onCreate: (AssiyaSession) -> Unit
-): AssiyaSession {
-    val id = owner.uniqueId
-    this[id]?.let { return it }
-    val session = AssiyaSession(owner)
-    putIfAbsent(id, session)?.let { return it }
-    onCreate(session)
-    return session
 }

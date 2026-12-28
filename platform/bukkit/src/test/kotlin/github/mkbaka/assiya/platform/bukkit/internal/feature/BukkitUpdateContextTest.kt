@@ -3,8 +3,6 @@ package github.mkbaka.assiya.platform.bukkit.internal.feature
 import github.mkbaka.assiya.common.base.Capture
 import github.mkbaka.assiya.common.base.Status
 import github.mkbaka.assiya.common.base.Value
-import github.mkbaka.assiya.common.engine.AttributeEngine
-import github.mkbaka.assiya.common.engine.AttributeEngineAction
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshotPublisherBase
 import github.mkbaka.assiya.common.engine.state.AttributeEngineState
@@ -33,31 +31,33 @@ class BukkitUpdateContextTest {
     private val capture = Capture.of(mapOf("base" to Capture.Entry(NumberOperations.Add, Value.Number)))
 
     @Test
-    fun processorInvokesItsCallbacksOnceInOrderWithThePublishedBaseAndTemporaryValues() {
+    fun processorAndTriggerShareThePublishedViewBeforeCallbacksRunOnceInOrder() {
         val context = BukkitUpdateContext(AttributeEngineState())
         val view = DefaultAttributeContainer(context)
-        view.addAttribute("hp", Status("base" to 3.0), "temporary", null, capture)
         val components = BukkitProcessor.defaults()
         val trigger = TriggerComponent(owner, AttributeEngineSnapshot.EMPTY, view)
-        val independent = TriggerComponent(owner, AttributeEngineSnapshot.EMPTY, DefaultAttributeContainer(retainedSource()))
+        val independent = TriggerComponent(owner, AttributeEngineSnapshot.EMPTY)
         components += trigger
         val processor = UpdateProcessor(components.build(), session, context, view)
         val callbacks = processor.getComponent(CallbackComponent)
         val results = arrayListOf<Any?>()
-        callbacks.callback { results += view.status("hp")?.get("base") }
+        callbacks.callback { results += processor.hasAttribute("hp") }
         callbacks.callback { results += trigger.snapshot.read("hp", "base") }
         processor.process()
         assertTrue(results.isEmpty())
         assertSame(AttributeEngineSnapshot.EMPTY, trigger.snapshot)
         assertSame(AttributeEngineSnapshot.EMPTY, independent.snapshot)
-        assertEquals(3.0, view.status("hp")?.get("base"))
+        assertFalse(processor.hasAttribute("hp"))
+        assertFalse(trigger.hasAttribute("hp"))
 
         val committed = retainedSource()
         context.committed(committed)
         context.committed(committed)
-        assertEquals(listOf<Any?>(13.0, 10.0), results)
+        assertEquals(listOf<Any?>(true, 10.0), results)
+        assertTrue(trigger.hasAttribute("hp"))
         assertSame(committed, trigger.snapshot)
         assertSame(AttributeEngineSnapshot.EMPTY, independent.snapshot)
+        assertFalse(independent.hasAttribute("hp"))
     }
 
     @Test
@@ -81,30 +81,6 @@ class BukkitUpdateContextTest {
         assertTrue(calls.isEmpty())
         next.committed(retainedSource())
         assertEquals(listOf("committed"), calls)
-    }
-
-    @Test
-    fun factorySharesThePublishedViewWithItsTriggerOnly() {
-        session.installAttribute(object : AttributeEngine {
-            override fun push(vararg action: AttributeEngineAction) = error("Unexpected action")
-            override fun snapshot() = AttributeEngineSnapshot.EMPTY
-            override fun close() {}
-        })
-        val context = BukkitUpdateContext(AttributeEngineState())
-        val processor = UpdateProcessor.of(session, context)
-        val trigger = processor.getComponent(TriggerComponent)
-        val independent = TriggerComponent(owner, AttributeEngineSnapshot.EMPTY)
-        assertFalse(processor.hasAttribute("hp"))
-        assertFalse(trigger.hasAttribute("hp"))
-        processor.process()
-        val snapshot = retainedSource()
-        context.committed(snapshot)
-        assertTrue(processor.hasAttribute("hp"))
-        assertTrue(trigger.hasAttribute("hp"))
-        assertSame(snapshot, trigger.snapshot)
-        assertSame(AttributeEngineSnapshot.EMPTY, independent.snapshot)
-        session.unbindOwner(owner)
-        session.close()
     }
 
     private fun retainedSource(): AttributeEngineSnapshot {

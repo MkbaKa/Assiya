@@ -11,11 +11,9 @@ internal class PaperLore {
     fun read(item: ItemStack): List<String>? {
         if (!item.isDataOverridden(DataComponentTypes.LORE)) return emptyList()
         val lore = item.getData(DataComponentTypes.LORE) ?: return emptyList()
-        return plainLines(lore.lines())
-    }
+        val lines = lore.lines()
 
-    // 保留空行和原始行号. 翻译等特殊组件以及内嵌颜色码交给 ItemMeta 按服务器规则转换.
-    fun plainLines(lines: List<Component>): List<String>? {
+        // 保留空行和原始行号. 翻译等特殊组件以及内嵌颜色码交给 ItemMeta 按服务器规则转换.
         val result = ArrayList<String>(lines.size)
         for (line in lines) {
             if (line !is TextComponent) return null

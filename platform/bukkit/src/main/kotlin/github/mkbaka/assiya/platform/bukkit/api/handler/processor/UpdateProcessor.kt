@@ -36,13 +36,12 @@ class UpdateProcessor(
 
     override fun process() {
         HandlerRegistry.publish("update", this)
-        (context as? BukkitUpdateContext)?.bind(this)
+        (context as? BukkitUpdateContext)?.bind(::committed)
     }
 
     // 保留本轮临时贡献, 用正式结果替换 Pre 草稿. 删除否决后也能读到仍然生效的来源.
-    internal fun committed(snapshot: AttributeEngineSnapshot) {
+    private fun committed(snapshot: AttributeEngineSnapshot) {
         (attribute as? DefaultAttributeContainer)?.rebase(snapshot)
-        this[TriggerComponent]?.rebase(snapshot, attribute)
         this[CallbackComponent]?.invoke(this)
     }
 

@@ -41,7 +41,7 @@ internal class RemoteCombatMessage(
         }
     }
 
-    internal fun render(attacker: String?, entity: String?): String {
+    fun render(attacker: String?, entity: String?): String {
         var index = 0
         return template.replaceVariables { key ->
             values[index++] ?: when (key) {

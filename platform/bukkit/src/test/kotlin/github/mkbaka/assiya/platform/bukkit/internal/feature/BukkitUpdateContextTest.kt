@@ -39,6 +39,7 @@ class BukkitUpdateContextTest {
         view.addAttribute("hp", Status("base" to 3.0), "temporary", null, capture)
         val components = BukkitProcessor.defaults()
         val trigger = TriggerComponent(owner, AttributeEngineSnapshot.EMPTY, view)
+        val independent = TriggerComponent(owner, AttributeEngineSnapshot.EMPTY, DefaultAttributeContainer(retainedSource()))
         components += trigger
         val processor = UpdateProcessor(components.build(), session, context, view)
         val callbacks = processor.getComponent(CallbackComponent)
@@ -47,6 +48,8 @@ class BukkitUpdateContextTest {
         callbacks.callback { results += trigger.snapshot.read("hp", "base") }
         processor.process()
         assertTrue(results.isEmpty())
+        assertSame(AttributeEngineSnapshot.EMPTY, trigger.snapshot)
+        assertSame(AttributeEngineSnapshot.EMPTY, independent.snapshot)
         assertEquals(3.0, view.status("hp")?.get("base"))
 
         val committed = retainedSource()
@@ -54,6 +57,7 @@ class BukkitUpdateContextTest {
         context.committed(committed)
         assertEquals(listOf<Any?>(13.0, 10.0), results)
         assertSame(committed, trigger.snapshot)
+        assertSame(AttributeEngineSnapshot.EMPTY, independent.snapshot)
     }
 
     @Test

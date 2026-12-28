@@ -62,9 +62,9 @@ object CombatStateAPI {
         }
     }
 
-    internal fun combatSession(owner: Entity, expected: AssiyaSession? = null): AssiyaSession? {
+    private fun combatSession(owner: Entity, expected: AssiyaSession? = null): AssiyaSession? {
         val session = expected ?: AssiyaAPI.getSessionOrCreate(owner, withAttribute = false)
-        return session.takeIf { it.owner === owner && AssiyaAPI.getSession(owner) === it }
+        return session.currentFor(owner)
     }
 
     private inline fun onHit(player: Player, targetId: UUID, join: () -> Unit) {
@@ -86,3 +86,7 @@ object CombatStateAPI {
     fun inCombat(player: Player) = AssiyaAPI.getSession(player)?.combatState?.inCombat ?: false
 
 }
+
+// 延迟命中只认原实体和原登记, 重连复用会话或原登记被替换时都不能补记.
+internal fun AssiyaSession.currentFor(entity: Entity): AssiyaSession? =
+    takeIf { it.owner === entity && AssiyaAPI.getSession(entity) === it }

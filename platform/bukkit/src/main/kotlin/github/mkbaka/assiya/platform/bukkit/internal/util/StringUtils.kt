@@ -88,8 +88,7 @@ object StringUtils {
         return result?.append(this, copied, length)?.toString() ?: this
     }
 
-    @PublishedApi
-    internal inline fun String.scanVariables(prefix: Char, suffix: Char, visit: (Int, Int, String) -> Unit) {
+    inline fun String.scanVariables(prefix: Char, suffix: Char, visit: (Int, Int, String) -> Unit) {
         var start = indexOf(prefix)
         while (start >= 0) {
             val end = indexOf(suffix, start + 1)

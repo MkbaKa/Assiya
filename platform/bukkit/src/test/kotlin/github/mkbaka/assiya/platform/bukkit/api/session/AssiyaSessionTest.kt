@@ -5,6 +5,7 @@ import github.mkbaka.assiya.common.engine.AttributeEngineAction
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
 import github.mkbaka.assiya.platform.bukkit.internal.registry.AssiyaSessionRegistry
+import github.mkbaka.assiya.platform.bukkit.internal.registry.registerSession
 import org.bukkit.entity.Entity
 import java.lang.reflect.Proxy
 import java.util.UUID
@@ -27,9 +28,9 @@ class AssiyaSessionTest {
         val created = AtomicInteger()
         try {
             val sessions = race { _ ->
-                AssiyaSessionRegistry.getOrCreate(owner) { session, entity ->
+                registerSession(owner) { session ->
                     created.incrementAndGet()
-                    assertSame(owner, entity)
+                    assertSame(owner, session.owner)
                     assertSame(session, AssiyaAPI.getSession(owner.uniqueId))
                     assertSame(session, AssiyaAPI.getSessionOrCreate(owner, withAttribute = false))
                     assertSame(AttributeEngineSnapshot.EMPTY, AssiyaAPI.getSnapshot(owner))
@@ -97,13 +98,13 @@ class AssiyaSessionTest {
     fun timeoutOnlyReleasesTheDetachedSession() {
         val previous = entity()
         val current = entity(previous.uniqueId)
-        val expired = AssiyaSessionRegistry.getOrCreate(previous) { _, _ -> }
+        val expired = registerSession(previous)
         val engine = RecordingEngine()
         expired.installAttribute(engine)
         expired.unbindOwner(previous)
         assertTrue(AssiyaSessionRegistry.remove(expired))
 
-        val replacement = AssiyaSessionRegistry.getOrCreate(current) { _, _ -> }
+        val replacement = registerSession(current)
         try {
             expired.close()
             assertEquals(1, engine.closes.get())

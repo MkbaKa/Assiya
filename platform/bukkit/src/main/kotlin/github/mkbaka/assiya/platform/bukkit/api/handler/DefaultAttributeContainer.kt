@@ -21,6 +21,10 @@ class DefaultAttributeContainer : AttributeContainer {
     private var context: AttributeUpdateContext? = null
     private var snapshot: AttributeEngineSnapshot? = null
     private var temporary: AttributeEngineState? = null
+    private var rebased = false
+
+    internal val committedSnapshot: AttributeEngineSnapshot?
+        get() = if (rebased) snapshot else null
 
     constructor(base: AttributeEngineState) {
         this.base = base
@@ -39,6 +43,7 @@ class DefaultAttributeContainer : AttributeContainer {
         context = null
         base = null
         this.snapshot = snapshot
+        rebased = true
     }
 
     private fun index(): AttributeEngineState {

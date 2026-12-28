@@ -7,6 +7,7 @@ import github.mkbaka.assiya.common.source.AttributeSourceInfo
 import github.mkbaka.assiya.platform.bukkit.api.session.AssiyaSession
 import github.mkbaka.assiya.platform.bukkit.api.session.AttributeSession
 import github.mkbaka.assiya.platform.bukkit.internal.registry.AssiyaSessionRegistry
+import github.mkbaka.assiya.platform.bukkit.internal.registry.registerSession
 import kotlinx.coroutines.CompletableDeferred
 import org.bukkit.entity.Projectile
 import java.lang.reflect.Proxy
@@ -84,7 +85,7 @@ class ProjectileInheritanceTest {
         val arrow = Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
             if (method.name == "getUniqueId") id else error("Unexpected projectile call: $method")
         } as Projectile
-        val session = AssiyaSessionRegistry.getOrCreate(arrow) { _, _ -> }
+        val session = registerSession(arrow)
         val engine = PendingEngine()
         try {
             session.installAttribute(engine)

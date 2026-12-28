@@ -19,7 +19,7 @@ data class Status<T : Any> private constructor(
         owned = true
     }
 
-    internal fun frozen(): Status<T> {
+    fun frozen(): Status<T> {
         return if (owned) this else copy()
     }
 

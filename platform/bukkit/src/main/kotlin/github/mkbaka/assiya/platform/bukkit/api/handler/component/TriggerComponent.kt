@@ -21,14 +21,11 @@ class TriggerComponent @JvmOverloads constructor(
 
     override val key: ProcessorComponent.Key<*> = Key
 
-    private var currentSnapshot = snapshot
+    private val initialSnapshot = snapshot
 
+    // 仅共享本轮更新容器的触发者跟随提交结果, 普通触发者沿用构造时的快照.
     override val snapshot: AttributeEngineSnapshot
-        get() = currentSnapshot
-
-    internal fun rebase(snapshot: AttributeEngineSnapshot, update: AttributeContainer) {
-        if (attribute === update) currentSnapshot = snapshot
-    }
+        get() = (attribute as? DefaultAttributeContainer)?.committedSnapshot ?: initialSnapshot
 
     companion object Key : ProcessorComponent.Key<TriggerComponent>
 

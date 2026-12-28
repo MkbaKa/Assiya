@@ -1,6 +1,7 @@
 package github.mkbaka.assiya.platform.bukkit.api
 
 import github.mkbaka.assiya.platform.bukkit.internal.registry.AssiyaSessionRegistry
+import github.mkbaka.assiya.platform.bukkit.internal.registry.registerSession
 import org.bukkit.entity.Entity
 import java.lang.reflect.Proxy
 import java.util.UUID
@@ -14,15 +15,16 @@ class CombatStateAPITest {
     fun delayedHitCannotFollowAReusedSessionToTheNextLogin() {
         val original = entity(UUID.randomUUID())
         val reconnected = entity(original.uniqueId)
-        val session = AssiyaSessionRegistry.getOrCreate(original) { _, _ -> }
+        val session = registerSession(original)
         try {
-            assertSame(session, CombatStateAPI.combatSession(original, session))
+            assertSame(session, session.currentFor(original))
             session.unbindOwner(original)
-            assertNull(CombatStateAPI.combatSession(original, session))
+            assertNull(session.currentFor(original))
             session.bindOwner(reconnected)
-            assertNull(CombatStateAPI.combatSession(original, session))
-            assertNull(CombatStateAPI.combatSession(original))
-            assertSame(session, CombatStateAPI.combatSession(reconnected))
+            assertNull(session.currentFor(original))
+            assertNull(AssiyaAPI.getSessionOrCreate(original, withAttribute = false).currentFor(original))
+            assertSame(reconnected, session.owner)
+            assertSame(session, session.currentFor(reconnected))
         } finally {
             session.unbindOwner(original)
             session.unbindOwner(reconnected)
@@ -34,14 +36,14 @@ class CombatStateAPITest {
     @Test
     fun delayedHitWithAnInvalidSessionDoesNotCreateOrUseAReplacement() {
         val owner = entity(UUID.randomUUID())
-        val previous = AssiyaSessionRegistry.getOrCreate(owner) { _, _ -> }
+        val previous = registerSession(owner)
         AssiyaSessionRegistry.remove(previous)
         try {
-            assertNull(CombatStateAPI.combatSession(owner, previous))
+            assertNull(previous.currentFor(owner))
             assertNull(AssiyaAPI.getSession(owner))
-            val replacement = AssiyaSessionRegistry.getOrCreate(owner) { _, _ -> }
-            assertNull(CombatStateAPI.combatSession(owner, previous))
-            assertSame(replacement, CombatStateAPI.combatSession(owner, replacement))
+            val replacement = registerSession(owner)
+            assertNull(previous.currentFor(owner))
+            assertSame(replacement, replacement.currentFor(owner))
         } finally {
             previous.unbindOwner(owner)
             previous.close()

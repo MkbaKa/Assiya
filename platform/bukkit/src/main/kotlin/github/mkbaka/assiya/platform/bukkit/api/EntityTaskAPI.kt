@@ -2,15 +2,14 @@ package github.mkbaka.assiya.platform.bukkit.api
 
 import github.mkbaka.assiya.platform.bukkit.api.task.EntityTask
 import github.mkbaka.assiya.platform.bukkit.api.task.EntityTaskBuilder
-import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine
-import github.mkbaka.assiya.platform.bukkit.internal.registry.EntityTaskRegistry
 import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine.delayTicks
 import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine.launch
-import kotlinx.coroutines.CoroutineStart
+import github.mkbaka.assiya.platform.bukkit.internal.registry.EntityTaskRegistry
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ensureActive
 import org.bukkit.entity.Entity
-import java.util.*
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.function.BiConsumer
 import java.util.function.Consumer
@@ -25,6 +24,19 @@ object EntityTaskAPI {
         taskId: String,
         task: BiConsumer<Entity, Map<String, Any>>,
         onTerminate: BiConsumer<Entity, Map<String, Any>>? = null
+    ) {
+        registerTaskKt(
+            taskId,
+            task = { entity, params -> task.accept(entity, params) },
+            onTerminate = onTerminate?.let { it::accept }
+        )
+    }
+
+    @JvmStatic
+    fun registerTaskKt(
+        taskId: String,
+        task: suspend (Entity, Map<String, Any>) -> Unit,
+        onTerminate: ((Entity, Map<String, Any>) -> Unit)? = null
     ) {
         tasks[taskId] = PresetTask(task, onTerminate)
     }
@@ -74,7 +86,7 @@ object EntityTaskAPI {
             var executed = 0
             while (count != null && executed < count) {
                 ensureActive()
-                task.action.accept(owner, params)
+                task.action(owner, params)
                 executed++
 
                 if (period > 0 && executed < count) {
@@ -90,7 +102,7 @@ object EntityTaskAPI {
         }
 
         val entityTask = EntityTask(owner, taskId, job, key) {
-            task.onTerminate?.accept(owner, params)
+            task.onTerminate?.invoke(owner, params)
         }
         EntityTaskRegistry.add(entityTask.ownerId, entityTask)
         job.invokeOnCompletion { cause ->
@@ -101,8 +113,8 @@ object EntityTaskAPI {
     }
 
     private class PresetTask(
-        val action: BiConsumer<Entity, Map<String, Any>>,
-        val onTerminate: BiConsumer<Entity, Map<String, Any>>?
+        val action: suspend (Entity, Map<String, Any>) -> Unit,
+        val onTerminate: ((Entity, Map<String, Any>) -> Unit)?
     )
 
 }

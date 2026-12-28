@@ -31,7 +31,7 @@ class BukkitAttributeEngine(
         val snapshot = super.refresh(action, context)
 
         if (action.triggerEvent) {
-            AttributeUpdateEvent.Post(assiyaSession, context).call()
+            notifyPost { AttributeUpdateEvent.Post(assiyaSession, context).call() }
         }
         return snapshot
     }
@@ -53,7 +53,7 @@ class BukkitAttributeEngine(
             changedSources
         )
 
-        AttributeSourceRemoveEvent.Post(assiyaSession, source).call()
+        afterCommit { AttributeSourceRemoveEvent.Post(assiyaSession, source).call() }
     }
 
 }

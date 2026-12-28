@@ -1,13 +1,15 @@
 package github.mkbaka.assiya.common.base
 
 import github.mkbaka.assiya.common.operation.Operation
+import java.util.Collections
 
 /**
  * 读取方式与其合并行为
  */
 class Capture<T : Any>(
-    private val operations: Map<String, Entry<T>>
+    operations: Map<String, Entry<T>>
 ) {
+    private val operations = Collections.unmodifiableMap(LinkedHashMap(operations))
 
     val ids: Set<String> get() = operations.keys
 

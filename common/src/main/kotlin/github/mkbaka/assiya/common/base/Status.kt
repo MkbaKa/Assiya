@@ -1,5 +1,7 @@
 package github.mkbaka.assiya.common.base
 
+import java.util.Collections
+
 /**
  * 匹配/提取后的结果
  *
@@ -10,7 +12,16 @@ data class Status<T : Any> private constructor(
     private val values: Map<String, T>
 ) {
 
-    constructor(vararg values: Pair<String, T>) : this(values.toMap())
+    // 只复用已持有独立只读 Map 的实例. 自定义字段值仍由提供者保证不可变.
+    private var owned = false
+
+    constructor(vararg values: Pair<String, T>) : this(Collections.unmodifiableMap(values.toMap())) {
+        owned = true
+    }
+
+    internal fun frozen(): Status<T> {
+        return if (owned) this else copy()
+    }
 
     val isEmpty: Boolean get() = values.isEmpty()
 
@@ -24,9 +35,16 @@ data class Status<T : Any> private constructor(
 
     companion object {
 
-        fun <T : Any> empty(): Status<T> = Status(emptyMap())
+        fun <T : Any> empty(): Status<T> = of(emptyMap())
 
-        fun <T : Any> of(map: Map<String, T>): Status<T> = Status(map.toMap())
+        fun <T : Any> of(map: Map<String, T>): Status<T> {
+            val safe = when (map.size) {
+                0 -> emptyMap()
+                1 -> map.entries.first().let { Collections.singletonMap(it.key, it.value) }
+                else -> Collections.unmodifiableMap(LinkedHashMap(map))
+            }
+            return Status(safe).also { it.owned = true }
+        }
 
     }
 

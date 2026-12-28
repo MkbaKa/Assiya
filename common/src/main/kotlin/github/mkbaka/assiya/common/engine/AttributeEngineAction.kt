@@ -5,6 +5,7 @@ import github.mkbaka.assiya.common.source.AttributeSourceLifecycle
 import github.mkbaka.assiya.common.source.AttributeSourcePatch
 import github.mkbaka.assiya.common.source.AttributeValue
 import kotlinx.coroutines.CompletableDeferred
+import java.util.Collections
 
 /**
  * 消息类型
@@ -45,4 +46,40 @@ interface AttributeEngineAction {
         val actions: List<AttributeEngineAction>
     ) : AttributeEngineAction
 
+}
+
+private class FrozenValues(
+    private val data: Map<String, AttributeValue<*>>
+) : AbstractMap<String, AttributeValue<*>>() {
+    override val entries get() = data.entries
+    override fun get(key: String) = data[key]
+    override val keys get() = data.keys
+    override val values get() = data.values
+}
+
+internal fun Map<String, AttributeValue<*>>.freezeValues(): Map<String, AttributeValue<*>> {
+    if (this is FrozenValues) return this
+    val frozen = LinkedHashMap<String, AttributeValue<*>>(size)
+    for ((id, value) in this) {
+        require(id == value.attributeId) { "Mismatched attribute key: $id" }
+        frozen[id] = value.frozen()
+    }
+    return FrozenValues(Collections.unmodifiableMap(frozen))
+}
+
+private fun <T : Any> AttributeValue<T>.frozen(): AttributeValue<T> {
+    val safe = status.frozen()
+    return if (safe === status) this else copy(status = safe)
+}
+
+internal fun AttributeEngineAction.freeze(): AttributeEngineAction = when (this) {
+    is AttributeEngineAction.Batch -> AttributeEngineAction.Batch(buildList {
+        for (child in actions) {
+            val frozen = child.freeze()
+            if (frozen is AttributeEngineAction.Batch) addAll(frozen.actions) else add(frozen)
+        }
+    })
+    is AttributeEngineAction.UpdateSource -> copy(patch = patch.copy(attributes = patch.attributes.freezeValues()))
+    is AttributeEngineAction.ModifySource -> copy(attributes = attributes.freezeValues())
+    else -> this
 }

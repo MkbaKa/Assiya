@@ -3,6 +3,7 @@ package github.mkbaka.assiya.platform.bukkit.internal.util
 import org.bukkit.ChatColor
 import java.math.BigDecimal
 import java.math.RoundingMode
+import kotlin.math.abs
 
 object StringUtils {
 
@@ -20,15 +21,23 @@ object StringUtils {
     }
 
     @JvmStatic
-    fun Number.format(digits: Int): String = BigDecimal(toString()).setScale(digits, RoundingMode.HALF_UP).toString()
+    fun Number.format(digits: Int): String {
+        if (this is Double && digits == 2 && abs(this) < 1e15) {
+            val integer = toLong()
+            if (this == integer.toDouble()) return "$integer.00"
+        }
+        return BigDecimal(toString()).setScale(digits, RoundingMode.HALF_UP).toString()
+    }
 
     @JvmStatic
     fun String.colored(): String {
+        if ('&' !in this) return this
         return ChatColor.translateAlternateColorCodes('&', this)
     }
 
     @JvmStatic
     fun String.uncolored(): String {
+        if (ChatColor.COLOR_CHAR !in this) return this
         return ChatColor.stripColor(this)!!
     }
 
@@ -53,45 +62,41 @@ object StringUtils {
             return this
         }
 
+        return replaceVariables(prefix, suffix) { variables[it] }
+    }
+
+    @JvmStatic
+    @JvmOverloads
+    inline fun String.replaceVariables(
+        prefix: Char = '{',
+        suffix: Char = '}',
+        resolve: (String) -> String?
+    ): String {
+        if (isEmpty()) return this
         require(prefix != suffix) { "Prefix and suffix must be different characters" }
 
-        val result = StringBuilder(this.length)
-        val variable = StringBuilder()
-
-        var insidePlaceholder = false
-
-        for (ch in this) {
-            if (insidePlaceholder) {
-                if (ch == suffix) {
-                    insidePlaceholder = false
-                    val key = variable.toString()
-                    variable.setLength(0)
-                    val replacement = variables[key]
-                    if (replacement == null) {
-                        result.append(prefix).append(key).append(suffix)
-                    } else {
-                        result.append(replacement)
-                    }
-                } else {
-                    variable.append(ch)
-                }
-                continue
+        var result: StringBuilder? = null
+        var copied = 0
+        scanVariables(prefix, suffix) { start, end, key ->
+            val value = resolve(key)
+            if (value != null) {
+                val output = result ?: StringBuilder(length + 16).also { result = it }
+                output.append(this, copied, start).append(value)
+                copied = end + 1
             }
-
-            if (ch == prefix) {
-                insidePlaceholder = true
-                variable.setLength(0)
-                continue
-            }
-
-            result.append(ch)
         }
+        return result?.append(this, copied, length)?.toString() ?: this
+    }
 
-        if (insidePlaceholder) {
-            result.append(prefix).append(variable)
+    @PublishedApi
+    internal inline fun String.scanVariables(prefix: Char, suffix: Char, visit: (Int, Int, String) -> Unit) {
+        var start = indexOf(prefix)
+        while (start >= 0) {
+            val end = indexOf(suffix, start + 1)
+            if (end < 0) break
+            visit(start, end, substring(start + 1, end))
+            start = indexOf(prefix, end + 1)
         }
-
-        return result.toString()
     }
 
 }

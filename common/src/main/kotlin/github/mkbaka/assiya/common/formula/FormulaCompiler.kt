@@ -189,7 +189,7 @@ object FormulaCompiler {
                 is FormulaToken.Fn -> {
                     val params = token.function.params
                     if (operands < params) fail(id, "Function ${token.function.id} requires $params arguments")
-                    operands = params - 1
+                    operands -= params - 1
                 }
 
                 else -> operands++

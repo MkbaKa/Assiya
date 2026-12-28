@@ -10,7 +10,7 @@ fun mergeAttributeValues(
     val merged = linkedMapOf<String, AttributeValue<*>>()
     if (values is Collection && values.size == 1) {
         val first = values.first() as AttributeValue<Any>
-        // 单项仍要执行自定义合并器。
+        // 单项仍要执行自定义合并器.
         merged[first.attributeId] = first.copy(status = first.capture.merge(listOf(first.status)))
         return merged
     }

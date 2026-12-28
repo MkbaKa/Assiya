@@ -4,7 +4,7 @@ class Trie private constructor(
     private val root: Node
 ) {
 
-    // 按起点、再按匹配长度遍历，顺序等同于 find 后对起点稳定排序。
+    // 先按名称起点, 再按名称长度遍历. 同一名称保留注册顺序.
     internal fun rulesFor(line: String): List<TextRule> {
         var found: ArrayList<TextRule>? = null
         for (start in line.indices) {
@@ -13,7 +13,9 @@ class Trie private constructor(
                 node = node.children[line[i]] ?: break
                 if (node.rules.isEmpty()) continue
                 val rules = found ?: ArrayList<TextRule>(1).also { found = it }
-                for (rule in node.rules) if (rule !in rules) rules.add(rule)
+                for (rule in node.rules) {
+                    if (rule !in rules) rules.add(rule)
+                }
             }
         }
         return found ?: emptyList()

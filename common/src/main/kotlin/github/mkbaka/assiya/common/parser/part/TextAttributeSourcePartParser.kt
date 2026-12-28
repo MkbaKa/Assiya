@@ -10,6 +10,7 @@ import github.mkbaka.assiya.common.parser.text.TextRule
 import github.mkbaka.assiya.common.parser.text.TextRuleMatched
 import github.mkbaka.assiya.common.parser.text.Trie
 import github.mkbaka.assiya.common.source.AttributeValue
+import java.util.Collections
 import java.util.regex.Matcher
 
 /**
@@ -164,7 +165,7 @@ class TextAttributeSourcePartParser(
         if (pattern.captures.size == 1) {
             val (id, entry) = pattern.captures.entries.first()
             val raw = matcher.group(id) ?: return null
-            return java.util.Collections.singletonMap(id, entry.value.parse(raw) ?: return null)
+            return Collections.singletonMap(id, entry.value.parse(raw) ?: return null)
         }
         val values = hashMapOf<String, Any>()
 

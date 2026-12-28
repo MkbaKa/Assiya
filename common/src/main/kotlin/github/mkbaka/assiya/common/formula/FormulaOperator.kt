@@ -1,5 +1,6 @@
 package github.mkbaka.assiya.common.formula
 
+import java.util.function.DoubleBinaryOperator
 import kotlin.math.pow
 
 /**
@@ -10,7 +11,7 @@ enum class FormulaOperator(
     val priority: Int,
     val rightAssociative: Boolean = false,
     val unary: Boolean = false,
-    internal val operation: java.util.function.DoubleBinaryOperator
+    internal val operation: DoubleBinaryOperator
 ) {
 
     ADD('+', 1, operation = { l, r -> l + r }),

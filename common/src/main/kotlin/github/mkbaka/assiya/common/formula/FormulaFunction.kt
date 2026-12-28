@@ -1,13 +1,14 @@
 package github.mkbaka.assiya.common.formula
 
 import java.util.concurrent.ThreadLocalRandom
+import java.util.function.DoubleBinaryOperator
 
 /**
  * 内置函数
  */
 enum class FormulaFunction(
     val id: String,
-    internal val operation: java.util.function.DoubleBinaryOperator
+    internal val operation: DoubleBinaryOperator
 ) {
 
     RANDOM("random", { from, to -> from + (to - from) * ThreadLocalRandom.current().nextDouble() }),

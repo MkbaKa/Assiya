@@ -51,6 +51,13 @@ Assiya 一款基于 Kotlin 编写、且**完全开源**的属性系统
 
 旧版 `config.yml` 缺少[类型排除列表](../config/defaults.md#按实体类型设置默认属性和投射物继承)时会采用默认值。需要让雪球等投射物继续继承射手属性的服务器，请在启动前调整列表。
 
+::: details 附属插件需要重新编译吗？
+如果附属插件直接使用了以下任一 API，请修改调用后用新版 Assiya 重新编译。
+
+- `Trie.find(line)` 现在返回按读取名起点排序并去重的 `List<TextRule>`。直接使用列表中的规则，不再提供 `Trie.Candidate` 和 `startIndex`。
+- `FormulaOperator` 和 `FormulaFunction` 的 `apply` 属性已移除。对运算符或函数实例，Kotlin 改用 `operation.applyAsDouble(left, right)`，Java 改用 `getOperation().applyAsDouble(left, right)`。
+:::
+
 ## 目录结构
 
 ```text

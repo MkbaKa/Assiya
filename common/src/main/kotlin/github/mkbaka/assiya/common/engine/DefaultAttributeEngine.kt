@@ -168,7 +168,7 @@ open class DefaultAttributeEngine(
 
             is AttributeEngineAction.Refresh -> {
                 val context = try {
-                    AttributeUpdateContext(state.copyCommitted(), deferred = true).also { it.replay(pending) }
+                    createUpdateContext(state.copyCommitted()).also { it.replay(pending) }
                 } finally {
                     pending.clear()
                 }
@@ -188,9 +188,10 @@ open class DefaultAttributeEngine(
         val retry = expired.toMutableSet()
         retryOnFailure = retry
         try {
-            val context = AttributeUpdateContext(state.copyCommitted(), deferred = true)
+            val context = createUpdateContext(state.copyCommitted())
             for (sourceId in expired) context.remove(sourceId)
-            refresh(AttributeEngineAction.Refresh(triggerEvent = false), context)
+            // 整轮 Pre 取消时保留全部已检查标记, 随其他来源正常到期再试.
+            refresh(AttributeEngineAction.Refresh(), context)
         } catch (failure: Throwable) {
             expiration.retry(retry)
             throw failure
@@ -199,15 +200,20 @@ open class DefaultAttributeEngine(
         }
     }
 
+    protected open fun createUpdateContext(draft: AttributeEngineState): AttributeUpdateContext {
+        return AttributeUpdateContext(draft)
+    }
+
     protected open fun refresh(
         action: AttributeEngineAction.Refresh,
         context: AttributeUpdateContext
     ): AttributeEngineSnapshot {
         try {
-            publishChanges(context)
+            if (!publishChanges(context)) return snapshot()
             for (change in scheduleChanges) change()
             val result = snapshot()
             for (notification in notifications) notifyPost(notification)
+            if (action.triggerEvent) notifyPost { committed(context, result) }
             return result
         } finally {
             scheduleChanges.clear()
@@ -215,20 +221,31 @@ open class DefaultAttributeEngine(
         }
     }
 
+    protected open fun committed(context: AttributeUpdateContext, snapshot: AttributeEngineSnapshot) {}
+
     // 扩展可以保留草稿. 正式回放单独构建候选, 逐个来源接受或否决删除.
-    private fun publishChanges(context: AttributeUpdateContext) {
+    private fun publishChanges(context: AttributeUpdateContext): Boolean {
         val previous = state
         val affectedAttributes = linkedSetOf<String>()
         val changedSources = linkedSetOf<String>()
+        var vetoed = false
         state = previous.copyCommitted()
         try {
             for (command in context.commands()) {
                 apply(command, affectedAttributes, changedSources)
                 if (command is AttributeEngineAction.RemoveSource && command.sourceId in state.sourceIndex) {
+                    vetoed = true
                     retryOnFailure?.remove(command.sourceId)
                 }
             }
+            // 全部删除被否决且没有其他提交时不执行回调. 无来源命令的显式刷新仍正常发布.
+            if (changedSources.isEmpty() && (vetoed || retryOnFailure != null)) {
+                state = previous
+                return false
+            }
+            if (vetoed) context.rebase(state)
             publish(affectedAttributes, changedSources)
+            return true
         } catch (failure: Throwable) {
             state = previous
             throw failure
@@ -249,10 +266,7 @@ open class DefaultAttributeEngine(
     }
 
     protected fun publish(affectedAttributes: Set<String>, changedSources: Set<String>) {
-        // 显式刷新即使没有来源变化也会发布. 到期删除全部被否决时保留原快照.
-        if (retryOnFailure == null || changedSources.isNotEmpty()) {
-            publisher.publish(affectedAttributes, changedSources, state.sourceIndex, state.attributeIndex)
-        }
+        publisher.publish(affectedAttributes, changedSources, state.sourceIndex, state.attributeIndex)
     }
 
     protected fun apply(

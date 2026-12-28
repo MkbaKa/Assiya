@@ -15,11 +15,20 @@ import org.bukkit.entity.Entity
  */
 class TriggerComponent @JvmOverloads constructor(
     override val entity: Entity,
-    override val snapshot: AttributeEngineSnapshot,
-    attribute: AttributeContainer = DefaultAttributeContainer(snapshot)
+    snapshot: AttributeEngineSnapshot,
+    private val attribute: AttributeContainer = DefaultAttributeContainer(snapshot)
 ) : ProcessorComponent, EntityProcessorComponent, AttributeContainer by attribute {
 
     override val key: ProcessorComponent.Key<*> = Key
+
+    private var currentSnapshot = snapshot
+
+    override val snapshot: AttributeEngineSnapshot
+        get() = currentSnapshot
+
+    internal fun rebase(snapshot: AttributeEngineSnapshot, update: AttributeContainer) {
+        if (attribute === update) currentSnapshot = snapshot
+    }
 
     companion object Key : ProcessorComponent.Key<TriggerComponent>
 

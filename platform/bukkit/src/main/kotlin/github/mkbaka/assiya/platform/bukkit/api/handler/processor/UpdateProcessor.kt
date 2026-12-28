@@ -1,6 +1,7 @@
 package github.mkbaka.assiya.platform.bukkit.api.handler.processor
 
 import github.mkbaka.assiya.common.engine.AttributeUpdateContext
+import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.handler.ProcessorComponent
 import github.mkbaka.assiya.common.handler.ProcessorComponentBuilder
 import github.mkbaka.assiya.platform.bukkit.api.handler.AttributeContainer
@@ -10,6 +11,7 @@ import github.mkbaka.assiya.platform.bukkit.api.handler.component.CallbackCompon
 import github.mkbaka.assiya.platform.bukkit.api.handler.component.TriggerComponent
 import github.mkbaka.assiya.platform.bukkit.api.session.AssiyaSession
 import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine
+import github.mkbaka.assiya.platform.bukkit.internal.feature.BukkitUpdateContext
 import github.mkbaka.assiya.platform.bukkit.internal.registry.HandlerRegistry
 import kotlinx.coroutines.CoroutineScope
 import org.bukkit.entity.Entity
@@ -19,7 +21,7 @@ class UpdateProcessor(
     override val components: Map<ProcessorComponent.Key<*>, ProcessorComponent>,
     val session: AssiyaSession,
     val context: AttributeUpdateContext,
-    attribute: AttributeContainer = DefaultAttributeContainer(context.workingState)
+    private val attribute: AttributeContainer = DefaultAttributeContainer(context)
 ) : BukkitProcessor, AttributeContainer by attribute {
 
     constructor(
@@ -34,6 +36,13 @@ class UpdateProcessor(
 
     override fun process() {
         HandlerRegistry.publish("update", this)
+        (context as? BukkitUpdateContext)?.bind(this)
+    }
+
+    // 保留本轮临时贡献, 用正式结果替换 Pre 草稿. 删除否决后也能读到仍然生效的来源.
+    internal fun committed(snapshot: AttributeEngineSnapshot) {
+        (attribute as? DefaultAttributeContainer)?.rebase(snapshot)
+        this[TriggerComponent]?.rebase(snapshot, attribute)
         this[CallbackComponent]?.invoke(this)
     }
 
@@ -50,17 +59,13 @@ class UpdateProcessor(
             session: AssiyaSession,
             context: AttributeUpdateContext
         ): UpdateProcessor {
-            return UpdateProcessor(session, context) { pcb ->
-                pcb += BukkitProcessor.defaults()
-                val entity = session.owner
-                if (entity != null) {
-                    pcb += TriggerComponent(
-                        entity,
-                        session.attribute.snapshot,
-                        DefaultAttributeContainer(context.workingState)
-                    )
-                }
+            val attribute = DefaultAttributeContainer(context)
+            val components = BukkitProcessor.defaults()
+            val entity = session.owner
+            if (entity != null) {
+                components += TriggerComponent(entity, session.attribute.snapshot, attribute)
             }
+            return UpdateProcessor(components.build(), session, context, attribute)
         }
 
     }

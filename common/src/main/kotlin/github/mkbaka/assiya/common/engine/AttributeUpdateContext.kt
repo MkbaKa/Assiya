@@ -13,13 +13,10 @@ import github.mkbaka.assiya.common.source.AttributeValue
  * 单独提交 Refresh(false) 可以避免再次触发 update, 但会排队到后续刷新,
  * 不会修改当前草稿, 也不受本轮更新事件的取消结果约束.
  */
-class AttributeUpdateContext internal constructor(
-    private val draft: AttributeEngineState,
-    private var deferred: Boolean
-) {
+open class AttributeUpdateContext(workingState: AttributeEngineState) {
 
-    constructor(workingState: AttributeEngineState) : this(workingState, false)
-
+    private var draft = workingState
+    private var deferred = false
     private val commands = arrayListOf<AttributeEngineAction>()
 
     @get:Synchronized
@@ -39,6 +36,7 @@ class AttributeUpdateContext internal constructor(
     }
 
     internal fun replay(pending: List<AttributeEngineAction>) {
+        deferred = true
         for (command in pending) {
             when (command) {
                 is AttributeEngineAction.UpdateSource -> submit(command.patch)
@@ -52,6 +50,12 @@ class AttributeUpdateContext internal constructor(
                 is AttributeEngineAction.RemoveSource -> remove(command.sourceId)
             }
         }
+    }
+
+    // 正式回放可能否决草稿中的部分删除. 回调读取独立副本, 不能改写引擎持有的状态.
+    internal fun rebase(committed: AttributeEngineState) {
+        draft = committed.copyCommitted()
+        deferred = false
     }
 
     fun submit(patch: AttributeSourcePatch) {

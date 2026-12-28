@@ -14,6 +14,8 @@ import org.bukkit.entity.Entity
 import org.bukkit.entity.LivingEntity
 import org.bukkit.entity.Player
 import java.lang.ref.WeakReference
+import java.util.EnumMap
+import java.util.EnumSet
 import java.util.concurrent.ConcurrentHashMap
 
 class AssiyaSession(
@@ -44,8 +46,8 @@ class AssiyaSession(
 
     val metadata = ConcurrentHashMap<String, Any>()
 
-    internal val dirtyEquipmentSlots = BukkitEquipmentSlot.entries.toMutableSet()
-    internal val parsedEquipment = hashMapOf<BukkitEquipmentSlot, AttributeParsedSource>()
+    internal val dirtyEquipmentSlots = EnumSet.allOf(BukkitEquipmentSlot::class.java)
+    internal val parsedEquipment = EnumMap<BukkitEquipmentSlot, AttributeParsedSource>(BukkitEquipmentSlot::class.java)
 
     @JvmOverloads
     fun initAttribute(engine: BukkitAttributeEngine, refreshEquipment: Boolean = true) {

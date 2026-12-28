@@ -122,7 +122,7 @@ object AssiyaAPI {
      * 获取目标最后一次计算的属性结果
      *
      * @param entity 目标实体
-     * @return 若实体没有 session 时返回 [AttributeEngineSnapshot.EMPTY].
+     * @return 若实体没有 session 或尚未初始化属性, 返回 [AttributeEngineSnapshot.EMPTY].
      */
     @JvmStatic
     fun getSnapshot(entity: Entity): AttributeEngineSnapshot {

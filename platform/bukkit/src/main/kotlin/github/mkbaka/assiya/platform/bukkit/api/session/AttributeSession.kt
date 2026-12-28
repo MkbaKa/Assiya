@@ -27,14 +27,19 @@ class AttributeSession(
     val snapshot: AttributeEngineSnapshot
         get() = engine.snapshot()
 
+    internal fun uses(engine: AttributeEngine): Boolean = this.engine === engine
+
+    internal fun isActiveFor(entity: Entity): Boolean = !isClosed && assiyaSession.owner === entity
+
     fun refreshDefaultAttributes() {
-        val owner = assiyaSession.owner ?: return
+        refreshDefaultAttributes(assiyaSession.owner ?: return)
+    }
+
+    internal fun refreshDefaultAttributes(owner: Entity) {
         BukkitCoroutine.launch(owner, context = CoroutineExceptionHandler { _, cause ->
             logEx(cause, "Failed to refresh default attributes")
         }) {
-            if (!isClosed && assiyaSession.owner === owner &&
-                AssiyaSessionRegistry[assiyaSession.ownerUUID] === assiyaSession
-            ) {
+            if (isActiveFor(owner) && AssiyaSessionRegistry[assiyaSession.ownerUUID] === assiyaSession) {
                 refreshDefaultAttributes0(owner)
             }
         }
@@ -64,8 +69,10 @@ class AttributeSession(
     }
 
     override fun close() {
-        if (isClosed) return
-        isClosed = true
+        synchronized(assiyaSession) {
+            if (isClosed) return
+            isClosed = true
+        }
         engine.close()
     }
 

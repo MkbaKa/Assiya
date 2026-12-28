@@ -1,5 +1,6 @@
 package github.mkbaka.assiya.platform.bukkit.api.session
 
+import github.mkbaka.assiya.common.engine.AttributeEngine
 import github.mkbaka.assiya.common.parser.AttributeParsedSource
 import github.mkbaka.assiya.platform.bukkit.api.cooldown.Cooldown
 import github.mkbaka.assiya.platform.bukkit.api.counter.CounterStore
@@ -20,15 +21,18 @@ class AssiyaSession(
 ) {
 
     @Volatile
-    private var ownerReference = WeakReference(entity)
+    private var ownerReference: WeakReference<Entity>? = WeakReference(entity)
+
+    private var closed = false
 
     val owner: Entity?
-        get() = ownerReference.get()
+        get() = ownerReference?.get()
 
     val ownerUUID = entity.uniqueId
 
     val combatState: CombatState? = if (entity is Player) CombatState(this) else null
 
+    @Volatile
     lateinit var attribute: AttributeSession
     val hasAttribute: Boolean get() = this::attribute.isInitialized
 
@@ -45,16 +49,35 @@ class AssiyaSession(
 
     @JvmOverloads
     fun initAttribute(engine: BukkitAttributeEngine, refreshEquipment: Boolean = true) {
-        val entity = owner ?: return
+        val entity = installAttribute(engine) ?: return
+        val installed = attribute
 
-        attribute = AttributeSession(this, engine)
-        attribute.refreshDefaultAttributes()
+        // 刷新可能同步执行脚本. 不在会话锁内回调, 后续步骤逐一核对原实体.
+        if (!installed.isActiveFor(entity)) return
+        installed.refreshDefaultAttributes(entity)
 
         if (refreshEquipment && entity is LivingEntity) {
+            if (!installed.isActiveFor(entity)) return
             EquipmentPipeline.refresh(entity)
         }
 
-        AttributeSessionInitEvent(attribute, entity).call()
+        if (installed.isActiveFor(entity)) {
+            AttributeSessionInitEvent(installed, entity).call()
+        }
+    }
+
+    internal fun installAttribute(engine: AttributeEngine): Entity? {
+        synchronized(this) {
+            if (hasAttribute && attribute.uses(engine)) return null
+
+            val entity = owner
+            if (!closed && entity != null && !hasAttribute) {
+                attribute = AttributeSession(this, engine)
+                return entity
+            }
+        }
+        engine.close()
+        return null
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -67,8 +90,11 @@ class AssiyaSession(
     }
 
     fun close() {
-        val entity = owner
-        ownerReference.clear()
+        val entity = synchronized(this) {
+            if (closed) return
+            closed = true
+            owner.also { ownerReference = null }
+        }
         cooldown.clear()
         counter.clear()
         if (entity != null) {
@@ -80,19 +106,22 @@ class AssiyaSession(
         } else {
             clearEquipment()
         }
-        if (this::attribute.isInitialized) {
+        if (hasAttribute) {
             attribute.close()
         }
     }
 
+    @Synchronized
     internal fun bindOwner(entity: Entity) {
         require(entity.uniqueId == ownerUUID) { "The entity does not belong to this session" }
+        if (closed) return
         ownerReference = WeakReference(entity)
     }
 
+    @Synchronized
     internal fun unbindOwner(entity: Entity) {
-        if (ownerReference.get() === entity) {
-            ownerReference.clear()
+        if (owner === entity) {
+            ownerReference = null
         }
     }
 

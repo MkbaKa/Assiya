@@ -4,13 +4,19 @@ import github.mkbaka.assiya.platform.bukkit.api.EntityTaskAPI
 import github.mkbaka.assiya.platform.bukkit.api.compat.FoliaCompat
 import github.mkbaka.assiya.platform.bukkit.api.event.CombatJoinEvent
 import github.mkbaka.assiya.platform.bukkit.api.event.CombatLeaveEvent
+import github.mkbaka.assiya.platform.bukkit.api.task.EntityTask
 import github.mkbaka.assiya.platform.bukkit.internal.config.Config
+import github.mkbaka.assiya.platform.bukkit.internal.coroutine.BukkitCoroutine.delayTicks
 import github.mkbaka.assiya.platform.bukkit.internal.util.EventUtils.call
 import github.mkbaka.assiya.platform.bukkit.internal.util.entityOrNull
+import org.bukkit.Bukkit
 import org.bukkit.entity.Entity
-import java.util.*
+import java.util.UUID
 
 class CombatState(private val session: AssiyaSession) {
+
+    private var exit: ExitTask? = null
+    private var joining = false
 
     @Volatile
     var targetUUID: UUID? = null
@@ -26,23 +32,40 @@ class CombatState(private val session: AssiyaSession) {
     @JvmOverloads
     fun join(target: Entity? = null, durationTicks: Long = Config.global.COMBAT_DURATION) {
         val owner = session.owner ?: return
+        if (!FoliaCompat.owns(owner) || target != null && !FoliaCompat.owns(target)) return
+        joinOwned(owner, target?.uniqueId, target, durationTicks)
+    }
 
-        // 如果没换目标就不用重复触发事件
-        val changed = !inCombat || target?.uniqueId != targetUUID
+    private fun joinOwned(owner: Entity, id: UUID?, target: Entity?, durationTicks: Long) {
+        if (joining) return
+        val previous = exit
+        val changed = !inCombat || id != targetUUID
         if (changed) {
-            if (CombatJoinEvent.Pre(session, target).call()) return
+            joining = true
+            try {
+                if (CombatJoinEvent.Pre(session, target).call()) return
+            } finally {
+                joining = false
+            }
+            // Pre 可能同步退战, 关闭会话或传送实体.
+            if (exit !== previous || session.owner !== owner || !FoliaCompat.owns(owner)) return
+            if (target != null && !FoliaCompat.owns(target)) return
 
-            targetUUID = target?.uniqueId
+            targetUUID = id
             inCombat = true
         }
 
-        // 重复触发可以延后战斗结束的时间
-        EntityTaskAPI.runTaskKt(owner, TASK_ID) {
-            key = TASK_ID
-            delay = durationTicks
-            params = hashMapOf(
-                "state" to this@CombatState
-            )
+        val tick = currentTick()
+        if (previous == null || previous.owner !== owner || previous.task?.job?.isActive != true ||
+            !previous.deadline.renew(tick, durationTicks)
+        ) {
+            val next = ExitTask(owner, CombatDeadline(tick, durationTicks))
+            exit = next
+            next.task = EntityTaskAPI.runTaskKt(owner, TASK_ID) {
+                key = TASK_ID
+                delay = durationTicks
+                params = mapOf("exit" to next)
+            }
         }
 
         if (changed) {
@@ -51,29 +74,54 @@ class CombatState(private val session: AssiyaSession) {
     }
 
     fun leave() {
-        clear()
-        EntityTaskAPI.cancelTask(session.ownerUUID, TASK_ID)
+        val current = exit ?: return
+        if (FoliaCompat.owns(current.owner)) current.finish(cancel = true)
     }
 
-    private fun clear() {
-        if (!inCombat) return
+    private inner class ExitTask(val owner: Entity, val deadline: CombatDeadline) {
 
-        val previousTarget = target
-        targetUUID = null
-        inCombat = false
+        var task: EntityTask? = null
 
-        CombatLeaveEvent(session, previousTarget).call()
+        suspend fun awaitExpiry() {
+            while (exit === this) {
+                val remaining = deadline.remaining(currentTick())
+                if (remaining == 0L) return finish()
+                delayTicks(remaining)
+            }
+        }
+
+        fun finish(cancel: Boolean = false) {
+            if (exit !== this) return
+            val previousTarget = target
+            exit = null
+            targetUUID = null
+            inCombat = false
+            // 只取消当前句柄, 退战监听器可以立即重新入战.
+            if (cancel) task?.cancel()
+            CombatLeaveEvent(session, previousTarget).call()
+        }
+
     }
 
     companion object {
 
         private const val TASK_ID = "assiya:combat-state"
 
+        // Folia 的区域 tick 不随实体迁移, 旧版 Paper 没有 getCurrentTick. 两者均按原延迟重排.
+        private val hasServerTick = !FoliaCompat.isFolia() && try {
+            Bukkit::class.java.getMethod("getCurrentTick")
+            true
+        } catch (_: NoSuchMethodException) {
+            false
+        }
+
+        private fun currentTick(): Int? = if (hasServerTick) Bukkit.getCurrentTick() else null
+
         init {
-            EntityTaskAPI.registerTask(
+            EntityTaskAPI.registerTaskKt(
                 TASK_ID,
-                task = { _, params -> (params["state"] as CombatState).clear() },
-                onTerminate = { _, params -> (params["state"] as CombatState).clear() }
+                task = { _, params -> (params["exit"] as ExitTask).awaitExpiry() },
+                onTerminate = { _, params -> (params["exit"] as ExitTask).finish() }
             )
         }
 

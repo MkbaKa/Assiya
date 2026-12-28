@@ -77,6 +77,7 @@ object AssiyaAPI {
      * @param changedSlots 需要更新的槽位
      */
     @JvmStatic
+    @JvmOverloads
     fun refreshEquipment(
         entity: LivingEntity,
         vararg changedSlots: BukkitEquipmentSlot = BukkitEquipmentSlot.entries.toTypedArray()

@@ -24,9 +24,11 @@
 
 | 方法 | 说明 |
 | --- | --- |
-| `refreshEquipment(entity, vararg changedSlots)` | 重新读取指定槽位的装备属性。Kotlin 省略槽位时会重读全部六个槽位 |
+| `refreshEquipment(entity, vararg changedSlots)` | 重新读取指定槽位的装备属性。省略槽位时重读全部六个槽位 |
 
-Java 调用 `AssiyaAPI.refreshEquipment(entity, BukkitEquipmentSlot.values())` 可重读全部槽位。只传 `entity` 会传入空的槽位数组。若六槽已有缓存且没有待刷新槽位，本次只重新判断条件。
+在 Java 中，调用 `AssiyaAPI.refreshEquipment(entity)` 可重读全部装备。只需重读主手时，调用 `AssiyaAPI.refreshEquipment(entity, BukkitEquipmentSlot.MAIN_HAND)`。
+
+显式传入空数组（如 Java 的 `new BukkitEquipmentSlot[0]`）不会增加待刷新槽位。若六个槽位都已缓存且没有待刷新槽位，本次只重新判断条件。新会话首次刷新时会读取全部六个槽位。
 
 此方法只提交刷新请求。等待期间的多次请求会合并变动槽位，沿用首次请求的读取时间。开始读取后的变动会进入下一轮。在新结果发布前调用 `getSnapshot` 仍会得到旧值，详见[换装后的生效时间](../../guide/quick-start.md#换装后的生效时间)。
 

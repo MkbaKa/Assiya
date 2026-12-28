@@ -85,10 +85,23 @@ formats:
 default-attributes:
   # 优先级
   priority: 80
+  # 以下非玩家生物不自动获得 entity 属性. 使用完整类型 ID, [] 表示不排除.
+  excluded-entity-types:
+    - 'minecraft:armor_stand'
   # 玩家
   player:
     - '生命上限 100'
-  # 非玩家实体
+  # 非玩家生物. 投射物等非生物不自动添加或删除这份来源.
   # mm 怪会同时获得这些和他配置里的 attributes
 #  entity:
 #    - '生命上限 20'
+
+projectile-inheritance:
+  # 这些投射物不复制射手来源, 仍可使用自身属性. 重载后只影响新发射的投射物.
+  # 使用完整类型 ID, 如 examplemod:magic_projectile. [] 表示不排除.
+  # 1.12.2 的原版经验瓶也使用 minecraft:experience_bottle.
+  excluded-types:
+    - 'minecraft:snowball'
+    - 'minecraft:egg'
+    - 'minecraft:ender_pearl'
+    - 'minecraft:experience_bottle'

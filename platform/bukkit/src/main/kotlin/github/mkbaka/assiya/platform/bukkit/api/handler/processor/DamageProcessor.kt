@@ -7,6 +7,7 @@ import github.mkbaka.assiya.common.handler.ProcessorComponentBuilder
 import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
 import github.mkbaka.assiya.platform.bukkit.api.handler.BukkitProcessor
 import github.mkbaka.assiya.platform.bukkit.api.handler.component.*
+import github.mkbaka.assiya.platform.bukkit.internal.feature.ProjectileInheritance
 import github.mkbaka.assiya.platform.bukkit.internal.registry.HandlerRegistry
 import github.mkbaka.assiya.platform.bukkit.internal.registry.HandlerRegistry.Subscriber
 import org.bukkit.entity.Entity
@@ -101,9 +102,10 @@ class DamageProcessor(
             force: Float,
             builder: Consumer<ProcessorComponentBuilder>?
         ): DamageProcessor {
-            return ofSnapshot(projectile, defender) { pcb ->
+            val snapshot = ProjectileInheritance.projectileSnapshot(projectile)
+            return ofSnapshot(projectile, defender, attackerSnapshot = snapshot) { pcb ->
                 pcb += ProjectileComponent(
-                    TriggerComponent(shooter, AssiyaAPI.getSnapshot(shooter)),
+                    TriggerComponent(shooter, ProjectileInheritance.shooterSnapshot(shooter)),
                     pcb[TriggerComponent]!!,
                     force
                 )

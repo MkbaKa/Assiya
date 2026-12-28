@@ -1,6 +1,5 @@
 package scripts.handler
 
-import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.handler.ProcessorComponentBuilder
 import github.mkbaka.assiya.platform.bukkit.api.AssiyaAPI
 import github.mkbaka.assiya.platform.bukkit.api.handler.component.CancellableComponent
@@ -10,6 +9,7 @@ import github.mkbaka.assiya.platform.bukkit.api.handler.processor.DamageProcesso
 import github.mkbaka.assiya.platform.bukkit.api.session.AssiyaSession
 import github.mkbaka.assiya.platform.bukkit.api.session.DamageProcessorStack
 import github.mkbaka.assiya.platform.bukkit.internal.config.Config
+import github.mkbaka.assiya.platform.bukkit.internal.feature.ProjectileInheritance
 import github.mkbaka.assiya.platform.bukkit.internal.script.tools.ScriptListener
 import groovy.transform.CompileStatic
 import org.bukkit.entity.LivingEntity
@@ -36,10 +36,7 @@ class Damage {
                     ProjectileSource shooter = projectile.shooter
                     if (!(shooter instanceof LivingEntity)) return
 
-                    AssiyaSession session = AssiyaAPI.getSessionOrCreate(projectile)
-                    AttributeEngineSnapshot shooterSnapshot = AssiyaAPI.getSnapshot((LivingEntity) shooter)
-
-                    AssiyaAPI.addAttributeSnapshot(session, shooterSnapshot)
+                    ProjectileInheritance.launch(projectile, (LivingEntity) shooter)
                 }
                 .register()
 

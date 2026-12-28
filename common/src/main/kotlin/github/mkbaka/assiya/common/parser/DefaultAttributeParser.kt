@@ -11,6 +11,10 @@ class DefaultAttributeParser(
 
     override fun parse(parts: List<AttributeSourcePart>): AttributeParsedSource {
         if (parts.isEmpty()) return AttributeParsedSource.EMPTY
+        if (parts.size == 1) {
+            val part = parts[0]
+            return parsers[part.type]?.parse(part) ?: AttributeParsedSource.EMPTY
+        }
 
         val results = arrayListOf<AttributeParsedSource.Part>()
 

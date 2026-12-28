@@ -19,14 +19,18 @@ class AttributeEngineState {
     val attributeIndex: Map<String, AttributeState<*>>
         field = linkedMapOf<String, AttributeState<*>>()
 
-    fun copy(): AttributeEngineState {
+    fun copy(): AttributeEngineState = duplicate(false)
+
+    internal fun copyCommitted(): AttributeEngineState = duplicate(true)
+
+    private fun duplicate(frozen: Boolean): AttributeEngineState {
         return AttributeEngineState().also { result ->
             result.sequence = sequence
 
-            for ((sourceId, source) in sourceIndex) {
-                result.sourceIndex[sourceId] = source.copy(
-                    attributes = source.attributes.toMap()
-                )
+            // 已入队的来源和字段均被冻结，不共享可写的贡献者表。
+            if (frozen) result.sourceIndex.putAll(sourceIndex)
+            else for ((id, source) in sourceIndex) {
+                result.sourceIndex[id] = source.copy(attributes = source.attributes.toMap())
             }
 
             for ((attributeId, attribute) in attributeIndex) {
@@ -84,12 +88,27 @@ class AttributeEngineState {
         priority: Int,
         attributes: Map<String, AttributeValue<*>>
     ): AttributeSourceDiff {
-        val previous = sourceIndex[sourceId]
         val affected = linkedSetOf<String>()
+        replaceInto(sourceId, priority, attributes, affected)
+        return AttributeSourceDiff(affected, setOf(sourceId))
+    }
+
+    // 试算不需要差异。正式提交把变更直接累加到同批共用的集合。
+    internal fun updateInto(patch: AttributeSourcePatch, affected: MutableSet<String>?) {
+        replaceInto(patch.sourceId, patch.priority, patch.attributes, affected)
+    }
+
+    private fun replaceInto(
+        sourceId: String,
+        priority: Int,
+        attributes: Map<String, AttributeValue<*>>,
+        affected: MutableSet<String>?
+    ) {
+        val previous = sourceIndex[sourceId]
 
         if (previous != null) {
             for (attributeId in previous.attributes.keys) {
-                affected += attributeId
+                affected?.add(attributeId)
                 removeAttr(attributeId, sourceId)
             }
         }
@@ -104,14 +123,9 @@ class AttributeEngineState {
         sourceIndex[sourceId] = source
 
         for ((attributeId, attribute) in source.attributes) {
-            affected += attributeId
+            affected?.add(attributeId)
             setAttr(source, attribute)
         }
-
-        return AttributeSourceDiff(
-            affectedAttributes = affected,
-            changedSources = setOf(sourceId)
-        )
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -119,7 +133,7 @@ class AttributeEngineState {
         val state = attributeIndex.computeIfAbsent(attribute.attributeId) {
             AttributeState(attribute.capture)
         } as AttributeState<T>
-        state.put(source, attribute.status)
+        state.putValue(source, attribute)
     }
 
     private fun removeAttr(attributeId: String, sourceId: String) {

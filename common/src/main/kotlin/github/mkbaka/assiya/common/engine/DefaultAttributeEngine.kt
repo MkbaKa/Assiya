@@ -4,9 +4,13 @@ import github.mkbaka.assiya.common.engine.exception.AttributeEngineOverloadedExc
 import github.mkbaka.assiya.common.engine.expiration.AttributeExpirationScheduler
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshotPublisher
+import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshotPublisherBase
 import github.mkbaka.assiya.common.engine.state.AttributeEngineState
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.logging.Level
@@ -14,7 +18,7 @@ import java.util.logging.Logger
 
 /**
  * 基于消息队列的引擎实现
- * 所有消息会被压到一条处理线程执行 不需要锁也能保证线程安全
+ * 普通消息由 actor 串行处理。所属线程仅能在没有排队写入且能立即取得写权限时提交装备。
  * 提供快照供外部并发读取 与消息的写入行为互不冲突
  * 只存在时序问题 异步线程读到的可能是操作前/后的某次结果
  */
@@ -31,12 +35,20 @@ open class DefaultAttributeEngine(
     /**
      * 属性值
      */
-    protected val state = AttributeEngineState()
+    protected var state = AttributeEngineState()
+        private set
+
+    private val scheduleChanges = arrayListOf<() -> Unit>()
+    private val notifications = arrayListOf<() -> Unit>()
+
+    protected fun afterCommit(notification: () -> Unit) {
+        notifications.add(notification)
+    }
 
     /**
      * 若为调用 refresh 则暂存消息 攒着一起提交
      */
-    private val pending = arrayListOf<AttributeEngineAction>()
+    private var pending = arrayListOf<AttributeEngineAction>()
 
     // refresh 期间的上下文
     private var workingContext: AttributeUpdateContext? = null
@@ -44,6 +56,8 @@ open class DefaultAttributeEngine(
     private val replies = ConcurrentHashMap.newKeySet<CompletableDeferred<AttributeEngineSnapshot>>()
 
     protected val channel = Channel<AttributeEngineAction>(CAPACITY)
+    private val writer = Mutex()
+    private val queued = AtomicInteger()
 
     /**
      * 临时属性源
@@ -62,7 +76,10 @@ open class DefaultAttributeEngine(
      */
     protected val actorJob = scope.launch {
         for (action in channel) {
-            handleSafely(action)
+            writer.withLock {
+                if (action is AttributeEngineAction.Batch) queued.decrementAndGet()
+                handleSafely(action)
+            }
         }
     }
 
@@ -93,8 +110,10 @@ open class DefaultAttributeEngine(
     }
 
     protected fun send(action: AttributeEngineAction) {
+        if (action is AttributeEngineAction.Batch) queued.incrementAndGet()
         val result = channel.trySend(action)
         if (result.isSuccess) return
+        if (action is AttributeEngineAction.Batch) queued.decrementAndGet()
 
         if (result.isClosed) {
             throw IllegalStateException(
@@ -119,7 +138,7 @@ open class DefaultAttributeEngine(
 
         try {
             ensureOpen()
-            send(batch)
+            send(batch.freeze())
         } catch (cause: Throwable) {
             visitReplies(batch) { it.completeExceptionally(cause) }
             throw cause
@@ -127,6 +146,19 @@ open class DefaultAttributeEngine(
     }
 
     override fun snapshot() = publisher.current()
+
+    // 不等待 actor，不越过已经排队的写入或到期检查。复用原事务、事件和提交票据。
+    protected fun tryEquipmentCommit(actions: List<AttributeEngineAction>): Boolean {
+        if (!writer.tryLock()) return false
+        try {
+            ensureOpen()
+            if (queued.get() != 0 || expiration.isDue()) return false
+            handleSafely(AttributeEngineAction.Batch(actions).freeze())
+            return true
+        } finally {
+            writer.unlock()
+        }
+    }
 
     override fun close() {
         if (closed.compareAndSet(false, true)) {
@@ -144,7 +176,7 @@ open class DefaultAttributeEngine(
     ) {
         val result = state.remove(sourceId)
         if (result.success) {
-            expiration.unbind(sourceId)
+            scheduleChanges.add { expiration.unbind(sourceId) }
             affectedAttributes += result.affectedAttributes
             changedSources += sourceId
         }
@@ -186,7 +218,8 @@ open class DefaultAttributeEngine(
             is AttributeEngineAction.Refresh -> {
                 val commands = pending.toList()
                 pending.clear()
-                val context = AttributeUpdateContext(state.copy())
+                action.checkTicket()
+                val context = AttributeUpdateContext(state.copyCommitted(), deferred = true)
                 workingContext = context
                 try {
                     for (command in commands) {
@@ -200,12 +233,12 @@ open class DefaultAttributeEngine(
             }
 
             AttributeEngineAction.CheckExpiration -> {
-                val affectedAttributes = linkedSetOf<String>()
-                val changedSources = linkedSetOf<String>()
-                for (sourceId in expiration.expiredSourceIds()) {
-                    removeSource(sourceId, affectedAttributes, changedSources)
+                val expired = expiration.expiredSourceIds()
+                if (expired.isNotEmpty()) {
+                    commit(null) { affected, changed ->
+                        for (id in expired) removeSource(id, affected, changed)
+                    }
                 }
-                publish(affectedAttributes, changedSources)
             }
         }
     }
@@ -214,15 +247,49 @@ open class DefaultAttributeEngine(
         action: AttributeEngineAction.Refresh,
         context: AttributeUpdateContext
     ): AttributeEngineSnapshot {
-        val affectedAttributes = linkedSetOf<String>()
-        val changedSources = linkedSetOf<String>()
-        for (command in context.commands()) {
-            apply(command, affectedAttributes, changedSources)
+        return commit(action) { affected, changed ->
+            for (command in context.commands()) apply(command, affected, changed)
         }
-
-        publisher.publish(affectedAttributes, changedSources, state.sourceIndex, state.attributeIndex)
-        return publisher.current()
     }
+
+    // state 仅由本实体的消费者访问。草稿可能被扩展持有，需隔离回放并尊重逐源删除否决。
+    private fun commit(
+        action: AttributeEngineAction.Refresh?,
+        replay: (MutableSet<String>, MutableSet<String>) -> Unit
+    ): AttributeEngineSnapshot {
+        val previous = state
+        val affected = linkedSetOf<String>()
+        val changed = linkedSetOf<String>()
+        state = previous.copyCommitted()
+        try {
+            replay(affected, changed)
+            if (action == null && changed.isEmpty()) return snapshot()
+            val target = publisher
+            if (target is AttributeEngineSnapshotPublisherBase && target.javaClass == AttributeEngineSnapshotPublisherBase::class.java) {
+                val candidate = target.buildSnapshot(affectedAttributes = affected, changedSources = changed,
+                    sourceIndex = state.sourceIndex, attributeIndex = state.attributeIndex)
+                if (action == null) target.install(candidate) else action.commit { target.install(candidate) }
+            } else {
+                target.publish(affected, changed, state.sourceIndex, state.attributeIndex)
+            }
+        } catch (failure: Throwable) {
+            state = previous
+            scheduleChanges.clear()
+            notifications.clear()
+            throw failure
+        }
+        for (change in scheduleChanges) change()
+        scheduleChanges.clear()
+        val result = snapshot()
+        for (notification in notifications) {
+            runCatching(notification).onFailure { logger.log(Level.WARNING, "Post-commit notification failed", it) }
+        }
+        notifications.clear()
+        runCatching { committed(result, affected) }.onFailure { logger.log(Level.WARNING, "Effect update failed", it) }
+        return result
+    }
+
+    protected open fun committed(snapshot: AttributeEngineSnapshot, affected: Set<String>) {}
 
     protected fun publish(affectedAttributes: Set<String>, changedSources: Set<String>) {
         if (affectedAttributes.isNotEmpty() || changedSources.isNotEmpty()) {
@@ -237,10 +304,9 @@ open class DefaultAttributeEngine(
     ) {
         when (action) {
             is AttributeEngineAction.UpdateSource -> {
-                val diff = state.update(action.patch)
-                expiration.bind(action.patch)
-                affectedAttributes += diff.affectedAttributes
-                changedSources += diff.changedSources
+                state.updateInto(action.patch, affectedAttributes)
+                scheduleChanges.add { expiration.bind(action.patch) }
+                changedSources += action.patch.sourceId
             }
 
             is AttributeEngineAction.ModifySource -> {
@@ -259,8 +325,16 @@ open class DefaultAttributeEngine(
     }
 
     protected fun handleSafely(action: AttributeEngineAction) {
+        // 完整提交不消费其他调用遗留的暂存命令。单独 Refresh 仍可显式刷出旧式暂存。
+        val staged = pending
+        if (staged.isNotEmpty() && action is AttributeEngineAction.Batch &&
+            action.actions.size > 1 && action.actions.last() is AttributeEngineAction.Refresh) {
+            pending = arrayListOf()
+        }
         try {
             execute(action)
+        } catch (e: AttributeEngineAction.Superseded) {
+            visitReplies(action) { it.completeExceptionally(e) }
         } catch (e: CancellationException) {
             visitReplies(action) { it.completeExceptionally(e) }
             throw e
@@ -268,6 +342,7 @@ open class DefaultAttributeEngine(
             visitReplies(action) { it.completeExceptionally(e) }
             logger.log(Level.WARNING, "Failed to process engine action $action", e)
         } finally {
+            pending = staged
             expiration.reschedule()
         }
     }

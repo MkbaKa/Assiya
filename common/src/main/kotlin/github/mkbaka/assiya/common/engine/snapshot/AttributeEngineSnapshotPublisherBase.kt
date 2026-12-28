@@ -3,6 +3,7 @@ package github.mkbaka.assiya.common.engine.snapshot
 import github.mkbaka.assiya.common.engine.state.AttributeState
 import github.mkbaka.assiya.common.source.AttributeSourceInfo
 
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
 
@@ -33,16 +34,20 @@ open class AttributeEngineSnapshotPublisherBase :
             sourceIndex = sourceIndex,
             attributeIndex = attributeIndex,
         )
-        raw = snapshot
+        install(snapshot)
+    }
+
+    internal fun install(snapshot: AttributeEngineSnapshot) {
         publish(snapshot)
+        raw = snapshot
     }
 
     open fun publish(snapshot: AttributeEngineSnapshot) {
         snapshotRef.set(snapshot)
     }
 
-    private fun buildSnapshot(
-        oldSnapshot: AttributeEngineSnapshot,
+    internal fun buildSnapshot(
+        oldSnapshot: AttributeEngineSnapshot = raw,
         affectedAttributes: Set<String>,
         changedSources: Set<String>,
         sourceIndex: Map<String, AttributeSourceInfo>,
@@ -50,9 +55,11 @@ open class AttributeEngineSnapshotPublisherBase :
     ): AttributeEngineSnapshot {
         val attributes = oldSnapshot.attributes.toMutableMap()
         val sources = oldSnapshot.sources.toMutableMap()
+        val dynamic = oldSnapshot.dynamic.toMutableSet()
 
         // 更新受影响的属性
         for (attributeId in affectedAttributes) {
+            dynamic.remove(attributeId)
             val state = attributeIndex[attributeId]
 
             // 若当前引擎未持有该属性 说明这次把它移除了
@@ -63,7 +70,9 @@ open class AttributeEngineSnapshotPublisherBase :
             }
 
             // 基于新引擎状态算出合并后的结果
-            val merged = state.snapshot()
+            val reusable = state.reconcile(attributeId, sourceIndex)
+            if (!reusable) dynamic += attributeId
+            val merged = state.snapshot().let { if (reusable) it else it.frozen() }
 
             // 为空说明该属性没有任何来源
             if (merged.isEmpty) {
@@ -85,9 +94,11 @@ open class AttributeEngineSnapshotPublisherBase :
         }
 
         return AttributeEngineSnapshot(
-            attributes = attributes,
-            sources = sources
-        )
+            attributes = Collections.unmodifiableMap(attributes),
+            sources = Collections.unmodifiableMap(sources)
+        ).also {
+            it.markPublished(attributeIndex.keys, Collections.unmodifiableSet(dynamic))
+        }
     }
 
 }

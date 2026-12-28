@@ -8,16 +8,30 @@ import github.mkbaka.assiya.common.source.AttributeValue
 
 /**
  * 本轮刷新的属性草稿与来源操作记录
- * submit, modify 和 remove 立即修改 workingState, 让同一轮后续 handler 读取到修改结果.
+ * 纯提交批次按需构建草稿。第一次读、修改或移除前补齐之前的所有提交。
  * 来源操作在更新事件未取消时统一回放到引擎, 再发布快照; 取消时整轮草稿丢弃.
  * 单独提交 Refresh(false) 可以避免再次触发 update, 但会排队到后续刷新,
  * 不会修改当前草稿, 也不受本轮更新事件的取消结果约束.
  */
-class AttributeUpdateContext(
-    val workingState: AttributeEngineState
+class AttributeUpdateContext internal constructor(
+    private val draft: AttributeEngineState,
+    private var deferred: Boolean
 ) {
 
+    constructor(workingState: AttributeEngineState) : this(workingState, false)
+
     private val commands = arrayListOf<AttributeEngineAction>()
+
+    // 草稿与提交候选始终分离，即使监听器保留了 workingState 也不能改动已提交索引。
+    @get:Synchronized
+    val workingState: AttributeEngineState
+        get() {
+            if (deferred) {
+                for (command in commands) draft.updateInto((command as AttributeEngineAction.UpdateSource).patch, null)
+                deferred = false
+            }
+            return draft
+        }
 
     operator fun get(sourceId: String): AttributeSourceInfo? {
         return workingState.sourceIndex[sourceId]
@@ -25,10 +39,10 @@ class AttributeUpdateContext(
 
     fun submit(patch: AttributeSourcePatch) {
         val accepted = patch.copy(
-            attributes = patch.attributes.toMap()
+            attributes = patch.attributes.freezeValues()
         )
 
-        workingState.update(accepted)
+        if (!deferred) draft.updateInto(accepted, null)
 
         commands += AttributeEngineAction.UpdateSource(
             patch = accepted
@@ -59,7 +73,7 @@ class AttributeUpdateContext(
             return
         }
 
-        val accepted = attributes.toMap()
+        val accepted = attributes.freezeValues()
         workingState.modify(sourceId, accepted, priority)
 
         commands += AttributeEngineAction.ModifySource(

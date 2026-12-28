@@ -1,13 +1,27 @@
 package github.mkbaka.assiya.common.base
 
 import github.mkbaka.assiya.common.operation.Operation
+import github.mkbaka.assiya.common.operation.NumberOperations
+import github.mkbaka.assiya.common.operation.TextOperations
+import java.util.Collections
 
 /**
  * 读取方式与其合并行为
  */
 class Capture<T : Any>(
-    private val operations: Map<String, Entry<T>>
+    operations: Map<String, Entry<T>>
 ) {
+    private val operations = Collections.unmodifiableMap(LinkedHashMap(operations))
+
+    // 自定义操作可能依赖外部状态，不能复用提交时的合并结果。
+    internal val reusable = operations.values.all {
+        val op = it.operation as Operation<*>
+        op === NumberOperations.Add || op === NumberOperations.Multiply ||
+            op === NumberOperations.Min || op === NumberOperations.Max ||
+            op === TextOperations.Append || op === TextOperations.Override || op === TextOperations.Skip
+    }
+
+    internal fun compatible(other: Capture<*>) = this === other || operations == other.operations
 
     val ids: Set<String> get() = operations.keys
 
@@ -19,17 +33,14 @@ class Capture<T : Any>(
         return merge(incoming.asIterable())
     }
 
-    fun merge(incoming: Iterable<Status<T>>): Status<T> {
-        val merged = linkedMapOf<String, T>()
-        for (status in incoming) {
-            for ((captureId, value) in status.entries) {
-                val operation = operations[captureId]?.operation
+    fun merge(incoming: Iterable<Status<T>>): Status<T> = mergeValues(incoming) { it }
 
-                // 若自身没有 capture 需要的 operation 则将其值直接存入
-                // 如果后续的 status 仍然持有不存在的 operation 会覆盖上个 status 的值
-                merged[captureId] = operation?.merge(merged[captureId], value) ?: value
-            }
+    internal fun <V> mergeValues(incoming: Iterable<V>, status: (V) -> Status<T>): Status<T> {
+        val merged = linkedMapOf<String, T>()
+        val accept = java.util.function.BiConsumer<String, T> { id, value ->
+            merged[id] = operations[id]?.operation?.merge(merged[id], value) ?: value
         }
+        for (item in incoming) status(item).forEachValue(accept)
         return Status.of(merged)
     }
 

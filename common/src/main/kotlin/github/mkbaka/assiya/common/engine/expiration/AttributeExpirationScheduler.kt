@@ -27,6 +27,8 @@ class AttributeExpirationScheduler(
     // 临时源是否变动
     private var dirty = false
 
+    internal fun isDue() = scheduledExpireAt?.let { it <= System.currentTimeMillis() } == true
+
     fun bind(patch: AttributeSourcePatch) {
         val lifecycle = patch.lifeCycle
         if (lifecycle is AttributeSourceLifecycle.Temporary) {

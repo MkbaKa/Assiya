@@ -67,6 +67,7 @@ jobs:
     timeout-minutes: 30
     permissions:
       contents: write
+      pull-requests: read
     concurrency:
       group: release-assiya-v${{ needs.version.outputs.version }}
       cancel-in-progress: false
@@ -126,6 +127,12 @@ jobs:
             const config = fs.readFileSync('.goreleaser.yml', 'utf8')
               .replace("  prerelease: 'true'", `  prerelease: '${process.env.PRERELEASE}'`);
             fs.writeFileSync(`${process.env.RUNNER_TEMP}/goreleaser.yml`, config);
+            const generateNotes = require('./.github/scripts/release-notes.cjs');
+            const notes = await generateNotes({
+              github, repo, sha: context.sha, serverUrl: process.env.GITHUB_SERVER_URL,
+              version: VERSION, apVersion: AP_VERSION,
+            });
+            fs.writeFileSync(`${process.env.RUNNER_TEMP}/release-notes.md`, notes);
             core.setOutput('publish', 'true');
       - name: Publish with GoReleaser
         if: steps.prepare.outputs.publish == 'true'
@@ -133,7 +140,7 @@ jobs:
         with:
           version: v2.20.3
           # Keep existing assiya-v tags. Commit checks run in the prepare step.
-          args: release --clean --skip=validate --config=${{ runner.temp }}/goreleaser.yml
+          args: release --clean --skip=validate --config=${{ runner.temp }}/goreleaser.yml --release-notes=${{ runner.temp }}/release-notes.md
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GORELEASER_CURRENT_TAG: assiya-v${{ needs.version.outputs.version }}

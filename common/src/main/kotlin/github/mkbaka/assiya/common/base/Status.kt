@@ -12,6 +12,7 @@ data class Status<T : Any> private constructor(
     private val values: Map<String, T>
 ) {
 
+    // 只复用已持有独立只读 Map 的实例. 自定义字段值仍由提供者保证不可变.
     private var owned = false
 
     constructor(vararg values: Pair<String, T>) : this(Collections.unmodifiableMap(values.toMap())) {
@@ -34,7 +35,7 @@ data class Status<T : Any> private constructor(
 
     companion object {
 
-        fun <T : Any> empty(): Status<T> = Status(emptyMap())
+        fun <T : Any> empty(): Status<T> = of(emptyMap())
 
         fun <T : Any> of(map: Map<String, T>): Status<T> {
             val safe = when (map.size) {

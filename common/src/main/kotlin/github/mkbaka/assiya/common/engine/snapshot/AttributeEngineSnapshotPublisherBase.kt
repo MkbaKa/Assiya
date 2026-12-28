@@ -34,8 +34,8 @@ open class AttributeEngineSnapshotPublisherBase :
             sourceIndex = sourceIndex,
             attributeIndex = attributeIndex,
         )
-        raw = snapshot
         publish(snapshot)
+        raw = snapshot
     }
 
     open fun publish(snapshot: AttributeEngineSnapshot) {

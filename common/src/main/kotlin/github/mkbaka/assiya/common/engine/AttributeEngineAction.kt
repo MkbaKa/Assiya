@@ -48,7 +48,9 @@ interface AttributeEngineAction {
 
 }
 
-private class FrozenValues(private val data: Map<String, AttributeValue<*>>) : AbstractMap<String, AttributeValue<*>>() {
+private class FrozenValues(
+    private val data: Map<String, AttributeValue<*>>
+) : AbstractMap<String, AttributeValue<*>>() {
     override val entries get() = data.entries
     override fun get(key: String) = data[key]
     override val keys get() = data.keys

@@ -27,9 +27,12 @@ class AttributeEngineState {
         return AttributeEngineState().also { result ->
             result.sequence = sequence
 
-            if (frozen) result.sourceIndex.putAll(sourceIndex)
-            else for ((id, source) in sourceIndex) {
-                result.sourceIndex[id] = source.copy(attributes = source.attributes.toMap())
+            if (frozen) {
+                result.sourceIndex.putAll(sourceIndex)
+            } else {
+                for ((id, source) in sourceIndex) {
+                    result.sourceIndex[id] = source.copy(attributes = source.attributes.toMap())
+                }
             }
 
             for ((attributeId, attribute) in attributeIndex) {

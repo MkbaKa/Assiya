@@ -31,15 +31,19 @@ open class DefaultAttributeEngine(
     /**
      * 属性值
      */
-    protected val state = AttributeEngineState()
+    protected var state = AttributeEngineState()
+        private set
+
+    private val scheduleChanges = arrayListOf<() -> Unit>()
+    private val notifications = arrayListOf<() -> Unit>()
+
+    // 仅在一次到期检查中存在. 逐来源删除被否决时, 该来源不再参与失败重试.
+    private var retryOnFailure: MutableSet<String>? = null
 
     /**
-     * 若为调用 refresh 则暂存消息 攒着一起提交
+     * 同一 actor 上的所有来源命令共享暂存区, 直到遇到 Refresh.
      */
     private val pending = arrayListOf<AttributeEngineAction>()
-
-    // refresh 期间的上下文
-    private var workingContext: AttributeUpdateContext? = null
 
     private val replies = ConcurrentHashMap.newKeySet<CompletableDeferred<AttributeEngineSnapshot>>()
 
@@ -144,7 +148,7 @@ open class DefaultAttributeEngine(
     ) {
         val result = state.remove(sourceId)
         if (result.success) {
-            expiration.unbind(sourceId)
+            scheduleChanges.add { expiration.unbind(sourceId) }
             affectedAttributes += result.affectedAttributes
             changedSources += sourceId
         }
@@ -158,55 +162,40 @@ open class DefaultAttributeEngine(
                 }
             }
 
-            is AttributeEngineAction.UpdateSource -> {
-                val context = workingContext
-                if (context == null) pending += action else context.submit(action.patch)
-            }
-
-            is AttributeEngineAction.ModifySource -> {
-                val context = workingContext
-                if (context == null) {
-                    pending += action
-                } else {
-                    context.modify(
-                        sourceId = action.sourceId,
-                        attributes = action.attributes,
-                        priority = action.priority,
-                        create = action.create,
-                        lifeCycle = action.lifeCycle
-                    )
-                }
-            }
-
-            is AttributeEngineAction.RemoveSource -> {
-                val context = workingContext
-                if (context == null) pending += action else context.remove(action.sourceId)
-            }
+            is AttributeEngineAction.UpdateSource,
+            is AttributeEngineAction.ModifySource,
+            is AttributeEngineAction.RemoveSource -> pending += action
 
             is AttributeEngineAction.Refresh -> {
-                val commands = pending.toList()
-                pending.clear()
-                val context = AttributeUpdateContext(state.copy())
-                workingContext = context
-                try {
-                    for (command in commands) {
-                        execute(command)
-                    }
+                val context = try {
+                    AttributeUpdateContext(state.copyCommitted(), deferred = true).also { it.replay(pending) }
                 } finally {
-                    workingContext = null
+                    pending.clear()
                 }
                 val snapshot = refresh(action, context)
                 action.reply?.complete(snapshot)
             }
 
-            AttributeEngineAction.CheckExpiration -> {
-                val affectedAttributes = linkedSetOf<String>()
-                val changedSources = linkedSetOf<String>()
-                for (sourceId in expiration.expiredSourceIds()) {
-                    removeSource(sourceId, affectedAttributes, changedSources)
-                }
-                publish(affectedAttributes, changedSources)
-            }
+            AttributeEngineAction.CheckExpiration -> checkExpiration()
+        }
+    }
+
+    private fun checkExpiration() {
+        val expired = expiration.expiredSourceIds()
+        if (expired.isEmpty()) return
+
+        // 到期有独立的草稿和回滚范围, 不取用调用方暂存的来源命令.
+        val retry = expired.toMutableSet()
+        retryOnFailure = retry
+        try {
+            val context = AttributeUpdateContext(state.copyCommitted(), deferred = true)
+            for (sourceId in expired) context.remove(sourceId)
+            refresh(AttributeEngineAction.Refresh(triggerEvent = false), context)
+        } catch (failure: Throwable) {
+            expiration.retry(retry)
+            throw failure
+        } finally {
+            retryOnFailure = null
         }
     }
 
@@ -214,18 +203,54 @@ open class DefaultAttributeEngine(
         action: AttributeEngineAction.Refresh,
         context: AttributeUpdateContext
     ): AttributeEngineSnapshot {
+        try {
+            publishChanges(context)
+            for (change in scheduleChanges) change()
+            val result = snapshot()
+            for (notification in notifications) notifyPost(notification)
+            return result
+        } finally {
+            scheduleChanges.clear()
+            notifications.clear()
+        }
+    }
+
+    // 扩展可以保留草稿. 正式回放单独构建候选, 逐个来源接受或否决删除.
+    private fun publishChanges(context: AttributeUpdateContext) {
+        val previous = state
         val affectedAttributes = linkedSetOf<String>()
         val changedSources = linkedSetOf<String>()
-        for (command in context.commands()) {
-            apply(command, affectedAttributes, changedSources)
+        state = previous.copyCommitted()
+        try {
+            for (command in context.commands()) {
+                apply(command, affectedAttributes, changedSources)
+                if (command is AttributeEngineAction.RemoveSource && command.sourceId in state.sourceIndex) {
+                    retryOnFailure?.remove(command.sourceId)
+                }
+            }
+            publish(affectedAttributes, changedSources)
+        } catch (failure: Throwable) {
+            state = previous
+            throw failure
         }
+    }
 
-        publisher.publish(affectedAttributes, changedSources, state.sourceIndex, state.attributeIndex)
-        return publisher.current()
+    // 正式回放时记录删除通知. 发布失败则随本轮调度变更一起丢弃.
+    protected fun afterCommit(notification: () -> Unit) {
+        notifications.add(notification)
+    }
+
+    protected fun notifyPost(notification: () -> Unit) {
+        try {
+            notification()
+        } catch (failure: Throwable) {
+            logger.log(Level.WARNING, "Post-commit notification failed", failure)
+        }
     }
 
     protected fun publish(affectedAttributes: Set<String>, changedSources: Set<String>) {
-        if (affectedAttributes.isNotEmpty() || changedSources.isNotEmpty()) {
+        // 显式刷新即使没有来源变化也会发布. 到期删除全部被否决时保留原快照.
+        if (retryOnFailure == null || changedSources.isNotEmpty()) {
             publisher.publish(affectedAttributes, changedSources, state.sourceIndex, state.attributeIndex)
         }
     }
@@ -237,10 +262,9 @@ open class DefaultAttributeEngine(
     ) {
         when (action) {
             is AttributeEngineAction.UpdateSource -> {
-                val diff = state.update(action.patch)
-                expiration.bind(action.patch)
-                affectedAttributes += diff.affectedAttributes
-                changedSources += diff.changedSources
+                state.updateInto(action.patch, affectedAttributes)
+                scheduleChanges.add { expiration.bind(action.patch) }
+                changedSources += action.patch.sourceId
             }
 
             is AttributeEngineAction.ModifySource -> {

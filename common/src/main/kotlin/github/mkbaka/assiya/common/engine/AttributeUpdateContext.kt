@@ -8,19 +8,50 @@ import github.mkbaka.assiya.common.source.AttributeValue
 
 /**
  * 本轮刷新的属性草稿与来源操作记录
- * submit, modify 和 remove 立即修改 workingState, 让同一轮后续 handler 读取到修改结果.
- * 来源操作在更新事件未取消时统一回放到引擎, 再发布快照; 取消时整轮草稿丢弃.
+ * 引擎先记录连续提交, 首次读取, 修改或删除时才回放, 后续操作对同轮 handler 立即可见.
+ * 更新事件未取消时, 来源操作会在独立的提交候选上重新执行. 取消时整轮草稿丢弃.
  * 单独提交 Refresh(false) 可以避免再次触发 update, 但会排队到后续刷新,
  * 不会修改当前草稿, 也不受本轮更新事件的取消结果约束.
  */
-class AttributeUpdateContext(
-    val workingState: AttributeEngineState
+class AttributeUpdateContext internal constructor(
+    private val draft: AttributeEngineState,
+    private var deferred: Boolean
 ) {
+
+    constructor(workingState: AttributeEngineState) : this(workingState, false)
 
     private val commands = arrayListOf<AttributeEngineAction>()
 
+    @get:Synchronized
+    val workingState: AttributeEngineState
+        get() {
+            if (deferred) {
+                for (command in commands) {
+                    draft.updateInto((command as AttributeEngineAction.UpdateSource).patch, null)
+                }
+                deferred = false
+            }
+            return draft
+        }
+
     operator fun get(sourceId: String): AttributeSourceInfo? {
         return workingState.sourceIndex[sourceId]
+    }
+
+    internal fun replay(pending: List<AttributeEngineAction>) {
+        for (command in pending) {
+            when (command) {
+                is AttributeEngineAction.UpdateSource -> submit(command.patch)
+                is AttributeEngineAction.ModifySource -> modify(
+                    sourceId = command.sourceId,
+                    attributes = command.attributes,
+                    priority = command.priority,
+                    create = command.create,
+                    lifeCycle = command.lifeCycle
+                )
+                is AttributeEngineAction.RemoveSource -> remove(command.sourceId)
+            }
+        }
     }
 
     fun submit(patch: AttributeSourcePatch) {
@@ -28,7 +59,7 @@ class AttributeUpdateContext(
             attributes = patch.attributes.freezeValues()
         )
 
-        workingState.update(accepted)
+        if (!deferred) draft.updateInto(accepted, null)
 
         commands += AttributeEngineAction.UpdateSource(
             patch = accepted

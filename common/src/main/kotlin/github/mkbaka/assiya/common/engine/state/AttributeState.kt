@@ -15,6 +15,7 @@ class AttributeState<T : Any>(
     private var contributors = linkedMapOf<String, Contributor<T>>()
     private var shared = false
 
+    // 草稿和候选共享旧表. 任意一方首次写入时只复制该属性的贡献者.
     private fun writable(): MutableMap<String, Contributor<T>> {
         if (shared) {
             contributors = LinkedHashMap(contributors)

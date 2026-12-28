@@ -120,13 +120,12 @@ class DamageProcessor(
             attackerSnapshot: AttributeEngineSnapshot = AssiyaAPI.getSnapshot(attacker),
             builder: Consumer<ProcessorComponentBuilder>? = null
         ): DamageProcessor {
-            return DamageProcessor(subscribers) { pcb ->
-                pcb += BukkitProcessor.defaults()
-                pcb += TriggerComponent(attacker, attackerSnapshot)
-                pcb += TargetLazyComponent()
-                pcb += DamageMultipleComponent()
-                builder?.accept(pcb)
-            }
+            val pcb = BukkitProcessor.defaults()
+            pcb += TriggerComponent(attacker, attackerSnapshot)
+            pcb += TargetLazyComponent()
+            pcb += DamageMultipleComponent()
+            builder?.accept(pcb)
+            return DamageProcessor(pcb.build(), subscribers)
         }
 
     }

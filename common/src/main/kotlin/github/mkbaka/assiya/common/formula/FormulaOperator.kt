@@ -10,18 +10,20 @@ enum class FormulaOperator(
     val priority: Int,
     val rightAssociative: Boolean = false,
     val unary: Boolean = false,
-    val apply: (Double, Double) -> Double
+    internal val operation: java.util.function.DoubleBinaryOperator
 ) {
 
-    ADD('+', 1, apply = { l, r -> l + r }),
-    SUBTRACT('-', 1, apply = { l, r -> l - r }),
-    MULTIPLY('*', 2, apply = { l, r -> l * r }),
-    DIVIDE('/', 2, apply = { l, r -> l / r }),
-    REMAINDER('%', 2, apply = { l, r -> l % r }),
-    POWER('^', 3, rightAssociative = true, apply = { l, r -> l.pow(r) }),
-    NEGATE('-', 4, rightAssociative = true, unary = true, apply = { _, r -> -r }),
+    ADD('+', 1, operation = { l, r -> l + r }),
+    SUBTRACT('-', 1, operation = { l, r -> l - r }),
+    MULTIPLY('*', 2, operation = { l, r -> l * r }),
+    DIVIDE('/', 2, operation = { l, r -> l / r }),
+    REMAINDER('%', 2, operation = { l, r -> l % r }),
+    POWER('^', 3, rightAssociative = true, operation = { l, r -> l.pow(r) }),
+    NEGATE('-', 4, rightAssociative = true, unary = true, operation = { _, r -> -r }),
 
     ;
+
+    val apply: (Double, Double) -> Double = operation::applyAsDouble
 
     companion object {
 

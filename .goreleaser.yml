@@ -6,16 +6,7 @@ builds:
   - skip: 'true'
 checksum:
   disable: true
-changelog:
-  use: git
-  abbrev: 7
-  sort: asc
-  filters:
-    exclude:
-      - '^docs:'
-      - '^test:'
-      - 'fix typo'
-      - '^Merge (pull request|branch|remote-tracking)'
+# The workflow supplies the complete Markdown body with --release-notes.
 release:
   github:
     owner: '{{ .Env.RELEASE_OWNER }}'

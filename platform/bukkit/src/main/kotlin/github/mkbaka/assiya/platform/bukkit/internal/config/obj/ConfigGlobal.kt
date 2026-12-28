@@ -59,7 +59,10 @@ class ConfigGlobal(
     )
 
     private fun excludedTypes(path: String, vararg defaults: String): Set<String> = buildSet {
-        if (section.contains(path)) addAll(section.getStringList(path)) else addAll(defaults)
+        val ids = if (section.contains(path)) section.getStringList(path) else defaults.asList()
+        for (id in ids) {
+            add(if (':' in id) id else "minecraft:$id")
+        }
     }
 
     @Volatile

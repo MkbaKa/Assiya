@@ -4,7 +4,7 @@
 
 ## 按实体类型设置默认属性和投射物继承
 
-`config.yml` 中的两份排除列表分别控制生物自带的属性和投射物发射时复制的属性。缺少某个列表时使用下方默认值。要取消这类限制，把对应的列表写成 `[]`，例如 `excluded-types: []`。
+`config.yml` 中的两份排除列表分别控制生物自带的属性和投射物发射时复制的属性。缺少某个列表时使用下方默认值。自定义列表会整体替换对应的默认列表。要取消这类限制，把对应的列表写成 `[]`，例如 `excluded-types: []`。
 
 ```yaml
 default-attributes:
@@ -29,7 +29,9 @@ projectile-inheritance:
 
 修改后执行 `/assiya reload all`。对于已有属性会话的生物，加入排除列表会移除自动添加的默认属性源，移出列表会按当前配置重新应用。投射物的列表只影响新发射的投射物。重载不会清除飞行中的箭从射手继承的同名默认属性源。
 
-类型要写完整的 `命名空间:路径`，例如 `examplemod:magic_projectile`。只有服务端提供独立注册 ID 时，才能区分不同模组的同名实体。若服务端只返回共享的 `UNKNOWN` 且无法取得注册 ID，列表无法单独匹配该类型。1.12.2 的原版经验瓶也填写 `minecraft:experience_bottle`。
+两份列表都可以省略原版类型的 `minecraft:` 前缀。例如 `pig` 和 `minecraft:pig` 都只匹配原版猪，`egg` 和 `minecraft:egg` 都只匹配原版鸡蛋。模组类型需要写完整 ID，例如 `examplemod:pig`。1.12.2 的原版经验瓶也填写 `experience_bottle` 或 `minecraft:experience_bottle`。
+
+只有服务端提供独立注册 ID 时，才能区分不同模组的同名实体。若服务端只返回共享的 `UNKNOWN` 且无法取得注册 ID，列表无法单独匹配该类型。
 
 ## 默认属性
 

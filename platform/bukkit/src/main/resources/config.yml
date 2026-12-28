@@ -85,7 +85,8 @@ formats:
 default-attributes:
   # 优先级
   priority: 80
-  # 以下非玩家生物不自动获得 entity 属性. 使用完整类型 ID, [] 表示不排除.
+  # 以下非玩家生物不自动获得 entity 属性. 自定义列表替换默认列表, [] 表示不排除.
+  # 省略命名空间时默认使用 minecraft, 如 pig 等同于 minecraft:pig. 模组类型需写全, 如 examplemod:pig.
   excluded-entity-types:
     - 'minecraft:armor_stand'
   # 玩家
@@ -98,7 +99,8 @@ default-attributes:
 
 projectile-inheritance:
   # 这些投射物不复制射手来源, 仍可使用自身属性. 重载后只影响新发射的投射物.
-  # 使用完整类型 ID, 如 examplemod:magic_projectile. [] 表示不排除.
+  # 自定义列表替换默认列表, [] 表示不排除.
+  # 省略命名空间时默认使用 minecraft, 如 egg 等同于 minecraft:egg. 模组类型需写全, 如 examplemod:egg.
   # 1.12.2 的原版经验瓶也使用 minecraft:experience_bottle.
   excluded-types:
     - 'minecraft:snowball'

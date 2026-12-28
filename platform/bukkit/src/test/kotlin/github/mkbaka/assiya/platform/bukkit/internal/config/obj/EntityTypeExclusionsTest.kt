@@ -29,6 +29,27 @@ class EntityTypeExclusionsTest {
     }
 
     @Test
+    fun unqualifiedTypesOnlyExcludeVanillaEntitiesAndProjectiles() {
+        val overrides = config(entities = listOf("pig"), projectiles = listOf("arrow"))
+        val entities = overrides.DEFAULT_ATTRIBUTES_EXCLUDED_ENTITY_TYPES
+        val projectiles = overrides.PROJECTILE_INHERITANCE_EXCLUDED_TYPES
+        assertTrue(EntityTypeIds.excluded(entity(EntityType.PIG), entities))
+        assertTrue(EntityTypeIds.excluded(entity(EntityType.ARROW), projectiles))
+        assertFalse("examplemod:pig" in entities)
+        assertFalse("examplemod:arrow" in projectiles)
+    }
+
+    @Test
+    fun shorthandAndFullVanillaIdsDeduplicateWithoutMergingModdedIds() {
+        val overrides = config(
+            entities = listOf("pig", "minecraft:pig", "examplemod:pig"),
+            projectiles = listOf("arrow", "minecraft:arrow", "examplemod:arrow")
+        )
+        assertEquals(setOf("minecraft:pig", "examplemod:pig"), overrides.DEFAULT_ATTRIBUTES_EXCLUDED_ENTITY_TYPES)
+        assertEquals(setOf("minecraft:arrow", "examplemod:arrow"), overrides.PROJECTILE_INHERITANCE_EXCLUDED_TYPES)
+    }
+
+    @Test
     fun exclusionsAreIndependentAndKeepFullNamespaces() {
         val modded = listOf("examplemod:egg", "others:egg", "examplemod:egg")
         val overrides = config(projectiles = modded)

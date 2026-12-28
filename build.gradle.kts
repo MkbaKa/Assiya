@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import org.jetbrains.kotlin.gradle.tasks.KotlinCompile
 
 plugins {
     id("java")
@@ -22,6 +23,12 @@ subprojects {
 
     dependencies {
         compileOnly(kotlin("stdlib"))
+    }
+
+    if (path == ":common" || path == ":platform:bukkit") {
+        tasks.named<KotlinCompile>("compileKotlin") {
+            compilerOptions.freeCompilerArgs.add("-Xjdk-release=8")
+        }
     }
 
     tasks {

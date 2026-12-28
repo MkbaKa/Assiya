@@ -63,12 +63,22 @@ class EntityTypeExclusionsTest {
     }
 
     @Test
-    fun legacyRegistryKeyWinsAndOnlyTheVanillaBottleIsRenamed() {
-        assertEquals("minecraft:experience_bottle", EntityTypeIds.legacyId(null, "xp_bottle"))
-        assertEquals("minecraft:experience_bottle", EntityTypeIds.legacyId("minecraft:xp_bottle", null))
-        assertEquals("mod:xp_bottle", EntityTypeIds.legacyId("mod:xp_bottle", "xp_bottle"))
-        assertEquals("mod:arrow", EntityTypeIds.legacyId(null, "mod:arrow"))
-        assertNull(EntityTypeIds.legacyId(null, null))
+    fun legacyTypesUseBukkitNamesAndKnownAliases() {
+        assertEquals("minecraft:pig", EntityTypeIds.legacyId("pig", "PIG"))
+        assertEquals("minecraft:egg", EntityTypeIds.legacyId("egg", "EGG"))
+        assertEquals("minecraft:arrow", EntityTypeIds.legacyId(null, "TIPPED_ARROW"))
+        assertEquals("minecraft:potion", EntityTypeIds.legacyId(null, "LINGERING_POTION"))
+        assertEquals("minecraft:experience_bottle", EntityTypeIds.legacyId("xp_bottle", "THROWN_EXP_BOTTLE"))
+        assertEquals("minecraft:experience_bottle", EntityTypeIds.legacyId("minecraft:xp_bottle", "THROWN_EXP_BOTTLE"))
+        assertNull(EntityTypeIds.legacyId(null, "FISHING_HOOK"))
+    }
+
+    @Test
+    fun explicitLegacyNamespacesAreIndependentOfVanillaAliases() {
+        assertEquals("examplemod:pig", EntityTypeIds.legacyId("examplemod:pig", "PIG"))
+        assertEquals("examplemod:xp_bottle", EntityTypeIds.legacyId("examplemod:xp_bottle", "THROWN_EXP_BOTTLE"))
+        assertEquals("examplemod:arrow", EntityTypeIds.legacyId("examplemod:arrow", "TIPPED_ARROW"))
+        assertEquals("examplemod:potion", EntityTypeIds.legacyId("examplemod:potion", "LINGERING_POTION"))
     }
 
     private fun config(entities: List<String>? = null, projectiles: List<String>? = null): ConfigGlobal {

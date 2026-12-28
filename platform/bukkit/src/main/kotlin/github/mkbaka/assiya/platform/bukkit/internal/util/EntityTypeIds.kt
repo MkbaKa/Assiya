@@ -7,28 +7,43 @@ import java.lang.reflect.Modifier
 
 internal object EntityTypeIds {
 
-    private val keyed = Keyed::class.java.isAssignableFrom(EntityType::class.java)
-
     @Suppress("DEPRECATION")
     fun excluded(entity: Entity, ids: Set<String>): Boolean {
         if (ids.isEmpty()) return false
         val type = entity.type
-        val id = if (keyed && type != EntityType.UNKNOWN) {
-            type.key.toString()
+        val id = if (type == EntityType.UNKNOWN) {
+            unknownId(entity)
         } else {
-            // 旧版 Bukkit 名称缺少命名空间. 混合端也可能将多个实体映射到 UNKNOWN.
-            val registered = nativeId.get(entity.javaClass)?.invoke(entity)
-            if (keyed) registered else legacyId(registered, type.takeUnless { it == EntityType.UNKNOWN }?.getName())
+            typeKey(type) ?: legacyId(type.getName(), type.name)
         }
         return id != null && id in ids
     }
 
-    internal fun legacyId(registered: String?, bukkitName: String?): String? {
-        val id = registered ?: bukkitName?.let { if (':' in it) it else "minecraft:$it" } ?: return null
+    // 1.12.2 的 EntityType 尚未实现 Keyed. 保留运行时的接口检查.
+    private fun typeKey(type: Enum<*>): String? = (type as? Keyed)?.key?.toString()
+
+    fun legacyId(bukkitName: String?, enumName: String): String? {
+        val name = bukkitName ?: return when (enumName) {
+            "TIPPED_ARROW" -> "minecraft:arrow"
+            "LINGERING_POTION" -> "minecraft:potion"
+            else -> null
+        }
+        val id = if (':' in name) name else "minecraft:$name"
         return if (id == "minecraft:xp_bottle") "minecraft:experience_bottle" else id
     }
 
-    private val nativeId = object : ClassValue<((Entity) -> String?)?>() {
+    private fun unknownId(entity: Entity): String? = try {
+        UnknownIds.get(entity.javaClass)?.invoke(entity)
+    } catch (_: ReflectiveOperationException) {
+        null
+    } catch (_: SecurityException) {
+        null
+    } catch (_: LinkageError) {
+        null
+    }
+
+    // 混合端可能将多种模组实体映射到 UNKNOWN, 仅在遇到它时按包装类查找原生 ID 读取方法.
+    private object UnknownIds : ClassValue<((Entity) -> String?)?>() {
         override fun computeValue(type: Class<*>): ((Entity) -> String?)? {
             val craft = generateSequence<Class<*>>(type) { it.superclass }
                 .firstOrNull { it.simpleName == "CraftEntity" } ?: return null
@@ -39,7 +54,7 @@ internal object EntityTypeIds {
     private fun findNativeId(craft: Class<*>): ((Entity) -> String?)? {
         val handle = craft.getMethod("getHandle")
         val entity = handle.returnType
-        if (keyed) {
+        if (Keyed::class.java.isAssignableFrom(EntityType::class.java)) {
             val encode = entity.methods.firstOrNull { it.name == "getEncodeId" && it.parameterCount == 0 }
                 ?: return null
             return { encode.invoke(handle.invoke(it)) as? String }

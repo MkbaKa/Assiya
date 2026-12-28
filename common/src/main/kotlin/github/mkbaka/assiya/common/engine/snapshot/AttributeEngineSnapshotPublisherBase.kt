@@ -66,7 +66,7 @@ open class AttributeEngineSnapshotPublisherBase :
             // 基于新引擎状态算出合并后的结果
             val merged = state.snapshot()
 
-            // 为空说明该属性没有任何来源
+            // 空结果不发布字段, 是否有贡献仍由属性索引决定.
             if (merged.isEmpty) {
                 attributes.remove(attributeId)
             } else {
@@ -88,7 +88,7 @@ open class AttributeEngineSnapshotPublisherBase :
         return AttributeEngineSnapshot(
             attributes = Collections.unmodifiableMap(attributes),
             sources = Collections.unmodifiableMap(sources)
-        )
+        ).also { it.markPublished(attributeIndex) }
     }
 
 }

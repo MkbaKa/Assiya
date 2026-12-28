@@ -1,5 +1,6 @@
 package github.mkbaka.assiya.common.engine.state
 
+import github.mkbaka.assiya.common.base.Capture
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.source.AttributeSourceInfo
 import github.mkbaka.assiya.common.source.AttributeSourcePatch
@@ -130,9 +131,13 @@ class AttributeEngineState {
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun <T : Any> setAttr(source: AttributeSourceInfo, attribute: AttributeValue<T>) {
+    private fun <T : Any> setAttr(
+        source: AttributeSourceInfo,
+        attribute: AttributeValue<T>,
+        capture: Capture<*> = attribute.capture
+    ) {
         val state = attributeIndex.computeIfAbsent(attribute.attributeId) {
-            AttributeState(attribute.capture)
+            AttributeState(capture)
         } as AttributeState<T>
         state.put(source, attribute.status)
     }
@@ -165,7 +170,8 @@ class AttributeEngineState {
                 state.sequence = maxOf(state.sequence, source.sequence)
 
                 for (attribute in source.attributes.values) {
-                    state.setAttr(source, attribute)
+                    val capture = snapshot.capture(attribute.attributeId) ?: attribute.capture
+                    state.setAttr(source, attribute, capture)
                 }
             }
 

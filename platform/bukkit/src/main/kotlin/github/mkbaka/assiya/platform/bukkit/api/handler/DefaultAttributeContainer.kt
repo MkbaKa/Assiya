@@ -1,6 +1,8 @@
 package github.mkbaka.assiya.platform.bukkit.api.handler
 
+import github.mkbaka.assiya.common.base.Capture
 import github.mkbaka.assiya.common.base.Status
+import github.mkbaka.assiya.common.engine.AttributeUpdateContext
 import github.mkbaka.assiya.common.engine.snapshot.AttributeEngineSnapshot
 import github.mkbaka.assiya.common.engine.state.AttributeEngineState
 import github.mkbaka.assiya.common.engine.state.AttributeState
@@ -13,15 +15,38 @@ import github.mkbaka.assiya.platform.bukkit.internal.registry.AttributeRegistry
 /**
  * 供 processor 过程中临时操作属性
  */
-class DefaultAttributeContainer(
-    private val base: AttributeEngineState
-) : AttributeContainer {
+class DefaultAttributeContainer : AttributeContainer {
 
-    constructor(snapshot: AttributeEngineSnapshot) : this(
-        AttributeEngineState.from(snapshot)
-    )
+    private var base: AttributeEngineState? = null
+    private var context: AttributeUpdateContext? = null
+    private var snapshot: AttributeEngineSnapshot? = null
+    private var temporary: AttributeEngineState? = null
 
-    private val temporary = AttributeEngineState()
+    constructor(base: AttributeEngineState) {
+        this.base = base
+    }
+
+    constructor(snapshot: AttributeEngineSnapshot) {
+        this.snapshot = snapshot
+    }
+
+    internal constructor(context: AttributeUpdateContext) {
+        this.context = context
+    }
+
+    // 正式回放可能否决草稿中的删除. 回调只沿用本轮临时贡献.
+    internal fun rebase(snapshot: AttributeEngineSnapshot) {
+        context = null
+        base = null
+        this.snapshot = snapshot
+    }
+
+    private fun index(): AttributeEngineState {
+        base?.let { return it }
+        val state = context?.workingState ?: AttributeEngineState.from(checkNotNull(snapshot))
+        base = state
+        return state
+    }
 
     override fun addAttribute(
         attributeId: String,
@@ -45,9 +70,21 @@ class DefaultAttributeContainer(
         priority: Int?
     ) {
         val reader = findReader(attributeId) ?: return
+        addAttribute(attributeId, status, sourceId, priority, reader.capture)
+    }
+
+    internal fun addAttribute(
+        attributeId: String,
+        status: Status<Any>,
+        sourceId: String,
+        priority: Int?,
+        capture: Capture<Any>
+    ) {
+        val base = index()
+        val temporary = temporary ?: AttributeEngineState().also { this.temporary = it }
         val source = temporary.sourceIndex[sourceId]
 
-        val attributes = mergeAttribute(source?.attributes.orEmpty(), attributeId, status, reader.capture)
+        val attributes = mergeAttribute(source?.attributes.orEmpty(), attributeId, status, capture)
 
         // 让临时来源的 sequence 与 base 同步
         // 这样 update 时 patch 的 sequence 就不会跑到 base 前面 导致新值比旧值先计算
@@ -64,12 +101,12 @@ class DefaultAttributeContainer(
     }
 
     @Suppress("UNCHECKED_CAST")
-    private fun status(attributeId: String): Status<Any>? {
-        val original = base.attributeIndex[attributeId] as? AttributeState<Any>
+    internal fun status(attributeId: String): Status<*>? {
+        val extra = temporary?.attributeIndex?.get(attributeId) as? AttributeState<Any>
+        val snapshot = snapshot
+        if (extra == null && snapshot?.isPublished() == true) return snapshot[attributeId]
 
-        val extra =
-            temporary.attributeIndex[attributeId] as? AttributeState<Any>
-
+        val original = index().attributeIndex[attributeId] as? AttributeState<Any>
         return when {
             original != null -> original.snapshot(extra)
             extra != null -> extra.snapshot()
@@ -78,7 +115,13 @@ class DefaultAttributeContainer(
     }
 
     override fun hasAttribute(attributeId: String): Boolean {
-        return attributeId in base.attributeIndex || attributeId in temporary.attributeIndex
+        val snapshot = snapshot
+        val present = if (snapshot?.isPublished() == true) {
+            snapshot.containsContribution(attributeId)
+        } else {
+            attributeId in index().attributeIndex
+        }
+        return present || temporary?.attributeIndex?.containsKey(attributeId) == true
     }
 
     @Suppress("UNCHECKED_CAST")

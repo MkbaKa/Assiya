@@ -9,7 +9,7 @@ import github.mkbaka.assiya.common.source.AttributeSourceInfo
  *      可能有各种 "源" 贡献了各种各样的值
  */
 class AttributeState<T : Any>(
-    private val capture: Capture<T>
+    internal val capture: Capture<T>
 ) {
 
     private var contributors = linkedMapOf<String, Contributor<T>>()

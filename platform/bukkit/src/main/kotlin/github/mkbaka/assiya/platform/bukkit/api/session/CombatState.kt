@@ -1,6 +1,7 @@
 package github.mkbaka.assiya.platform.bukkit.api.session
 
 import github.mkbaka.assiya.platform.bukkit.api.EntityTaskAPI
+import github.mkbaka.assiya.platform.bukkit.api.compat.FoliaCompat
 import github.mkbaka.assiya.platform.bukkit.api.event.CombatJoinEvent
 import github.mkbaka.assiya.platform.bukkit.api.event.CombatLeaveEvent
 import github.mkbaka.assiya.platform.bukkit.internal.config.Config
@@ -11,21 +12,23 @@ import java.util.*
 
 class CombatState(private val session: AssiyaSession) {
 
-    private var targetUUID: UUID? = null
+    @Volatile
+    var targetUUID: UUID? = null
+        private set
 
     @Volatile
     var inCombat: Boolean = false
         private set
 
     val target: Entity?
-        get() = targetUUID?.entityOrNull
+        get() = targetUUID?.entityOrNull?.takeIf { !FoliaCompat.isFolia() || FoliaCompat.isOwnedByCurrentRegion(it) }
 
     @JvmOverloads
     fun join(target: Entity? = null, durationTicks: Long = Config.global.COMBAT_DURATION) {
         val owner = session.owner ?: return
 
         // 如果没换目标就不用重复触发事件
-        val changed = !inCombat || target?.uniqueId != this.target?.uniqueId
+        val changed = !inCombat || target?.uniqueId != targetUUID
         if (changed) {
             if (CombatJoinEvent.Pre(session, target).call()) return
 

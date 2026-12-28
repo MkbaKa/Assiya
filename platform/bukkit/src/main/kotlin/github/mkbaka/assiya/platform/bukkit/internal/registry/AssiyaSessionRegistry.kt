@@ -17,13 +17,15 @@ object AssiyaSessionRegistry : Registry<UUID, AssiyaSession>() {
 
     operator fun get(entity: Entity): AssiyaSession? = get(entity.uniqueId)
 
-    fun getOrCreate(
-        owner: Entity
-    ): AssiyaSession {
+    fun getOrCreate(owner: Entity): AssiyaSession = getOrCreate(owner) { session, entity ->
+        AssiyaSessionInitEvent(session, entity).call()
+    }
+
+    internal fun getOrCreate(owner: Entity, onCreate: (AssiyaSession, Entity) -> Unit): AssiyaSession {
         elements[owner.uniqueId]?.let { return it }
         val session = AssiyaSession(owner)
         elements.putIfAbsent(owner.uniqueId, session)?.let { return it }
-        AssiyaSessionInitEvent(session, owner).call()
+        onCreate(session, owner)
         return session
     }
 

@@ -12,13 +12,14 @@ object ItemReaderRegistry : NamedRegistry<ItemReader>("物品读取器") {
         register("lore", LoreItemReader)
     }
 
-    internal fun onlyLore() = elements.size == 1 && elements["lore"] === LoreItemReader
+    private fun onlyLore() = elements.size == 1 && elements["lore"] === LoreItemReader
 
     fun read(item: ItemStack?): List<AttributeSourcePart> {
         if (item == null || item.isAir) return emptyList()
+        if (onlyLore()) return listOfNotNull(LoreItemReader.read(item))
 
         val parts = arrayListOf<AttributeSourcePart>()
-        for ((_, reader) in elements) {
+        for (reader in elements.values) {
             val part = reader.read(item) ?: continue
             parts.add(part)
         }

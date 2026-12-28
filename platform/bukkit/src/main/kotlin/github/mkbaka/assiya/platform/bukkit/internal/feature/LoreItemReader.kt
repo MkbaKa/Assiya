@@ -8,14 +8,16 @@ import org.bukkit.inventory.ItemStack
 
 object LoreItemReader : ItemReader {
 
+    private val direct = try {
+        Class.forName("io.papermc.paper.datacomponent.DataComponentTypes", false, javaClass.classLoader).getField("LORE")
+        PaperLore()
+    } catch (_: ReflectiveOperationException) {
+        null
+    }
+
     override fun read(item: ItemStack): AttributeSourcePart? {
-        val lore = item.itemMeta?.lore.orEmpty()
-
-        return when {
-            lore.isEmpty() -> null
-
-            else -> TextAttributeSourcePart(lore.uncolored())
-        }
+        val lines = direct?.read(item) ?: item.itemMeta?.lore.orEmpty().uncolored()
+        return if (lines.isEmpty()) null else TextAttributeSourcePart(lines)
     }
 
 }

@@ -23,7 +23,14 @@ repositories {
 }
 
 dependencies {
-    compileOnly("io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT") {
+    val paperApi = "io.papermc.paper:paper-api:1.21.11-R0.1-SNAPSHOT"
+    compileOnly(paperApi) {
+        attributes {
+            attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
+        }
+    }
+    testImplementation(kotlin("test"))
+    testImplementation(paperApi) {
         attributes {
             attribute(TargetJvmVersion.TARGET_JVM_VERSION_ATTRIBUTE, 21)
         }

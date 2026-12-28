@@ -1,23 +1,26 @@
 package github.mkbaka.assiya.common.formula
 
 import java.util.concurrent.ThreadLocalRandom
+import java.util.function.DoubleBinaryOperator
 
 /**
  * 内置函数
  */
 enum class FormulaFunction(
     val id: String,
-    val params: Int,
-    val apply: (List<Double>) -> Double
+    internal val operation: DoubleBinaryOperator
 ) {
 
-    RANDOM("random", 2, { (from, to) -> from + (to - from) * ThreadLocalRandom.current().nextDouble() }),
+    RANDOM("random", { from, to -> from + (to - from) * ThreadLocalRandom.current().nextDouble() }),
 
-    MIN("min", 2, { (a, b) -> minOf(a, b) }),
+    MIN("min", { a, b -> minOf(a, b) }),
 
-    MAX("max", 2, { (a, b) -> maxOf(a, b) }),
+    MAX("max", { a, b -> maxOf(a, b) }),
 
     ;
+
+    val params = 2
+    val apply: (List<Double>) -> Double = { operation.applyAsDouble(it[0], it[1]) }
 
     companion object {
 

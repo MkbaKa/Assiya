@@ -2,53 +2,49 @@ package github.mkbaka.assiya.common.formula
 
 class Formula(
     val id: String,
-    private val postfix: List<FormulaToken>
+    internal val postfix: List<FormulaToken>
 ) {
 
     fun invoke(resolve: (String) -> Any?): Double {
-        val stack = ArrayDeque<Double>()
+        val stack = DoubleArray(postfix.size)
+        var size = 0
         for (token in postfix) {
             when (token) {
                 // 明文数字直接入栈
-                is FormulaToken.Literal -> stack.addLast(token.value)
+                is FormulaToken.Literal -> stack[size++] = token.value
 
                 // 解析变量后再入栈
                 is FormulaToken.Variable -> {
                     val value = resolve(token.name)
                         ?: throw IllegalArgumentException("Formula $id has invalid variable ${token.name}")
-                    stack.addLast(if (value is Double) value else value.toString().toDouble())
+                    stack[size++] = value.toFormulaNumber()
                 }
 
                 // 运算符
                 is FormulaToken.Op -> {
                     val operator = token.operator
-                    val right = stack.removeLast()
+                    val right = stack[--size]
                     // 一元运算不需要左边的值 随便捏一个给他
                     // 二元则从栈里取另外一个值
-                    val left = if (operator.unary) 0.0 else stack.removeLast()
-                    stack.addLast(operator.apply(left, right))
+                    val left = if (operator.unary) 0.0 else stack[--size]
+                    stack[size++] = operator.operation.applyAsDouble(left, right)
                 }
 
                 // 函数调用
                 is FormulaToken.Fn -> {
-                    // 函数需要的参数长度
-                    val params = token.function.params
-                    // 参数列表
-                    val args = MutableList(params) { 0.0 }
-                    for (i in params - 1 downTo 0) {
-                        args[i] = stack.removeLast()
-                    }
-                    // 函数结果入栈
-                    stack.addLast(token.function.apply(args))
+                    val right = stack[--size]
+                    stack[size - 1] = token.function.operation.applyAsDouble(stack[size - 1], right)
                 }
             }
         }
 
         // 一顿叽里咕噜操作之后 剩下的那个就是计算结果
-        return stack.last()
+        return stack[size - 1]
     }
 
 }
+
+internal fun Any.toFormulaNumber(): Double = if (this is Double) this else toString().toDouble()
 
 sealed interface FormulaToken {
 

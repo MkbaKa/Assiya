@@ -57,7 +57,8 @@ internal object ReaderConfigManager {
             capture = Capture.of(captures),
             patterns = patterns,
             numeric = numeric,
-            formulas = formulas
+            formulas = formulas,
+            bind = true
         )
     }
 

@@ -350,7 +350,7 @@ val damage = processor[DamageComponent.Key].value
 
 ## 自由度
 
-上文主要体现了组件化能够做到哪些事，而自由度主要体现在 `DamageProcessor` 的实现中：
+下面摘录 [DamageProcessor 的实现](https://github.com/MkbaKa/Assiya/blob/main/platform/bukkit/src/main/kotlin/github/mkbaka/assiya/platform/bukkit/api/handler/processor/DamageProcessor.kt)。编写插件时直接调用[工厂方法](../dev/misc-api/handler.md#内置处理器)即可，投射物快照由 `ofProjectile` 负责选择。
 
 ```kotlin
 /**
@@ -424,13 +424,12 @@ class DamageProcessor(
             defenderSnapshot: AttributeEngineSnapshot = AssiyaAPI.getSnapshot(defender),
             builder: Consumer<ProcessorComponentBuilder>? = null
         ): DamageProcessor {
-            return DamageProcessor(subscribers) { pcb ->
-                pcb += BukkitProcessor.defaults()
-                pcb += TriggerComponent(attacker, attackerSnapshot)
-                pcb += TargetDefaultComponent(defender, defenderSnapshot)
-                pcb += DamageMultipleComponent()
-                builder?.accept(pcb)
-            }
+            val pcb = BukkitProcessor.defaults()
+            pcb += TriggerComponent(attacker, attackerSnapshot)
+            pcb += TargetDefaultComponent(defender, defenderSnapshot)
+            pcb += DamageMultipleComponent()
+            builder?.accept(pcb)
+            return DamageProcessor(pcb.build(), subscribers)
         }
 
         @JvmStatic
@@ -441,9 +440,10 @@ class DamageProcessor(
             force: Float,
             builder: Consumer<ProcessorComponentBuilder>?
         ): DamageProcessor {
-            return ofSnapshot(projectile, defender) { pcb ->
+            val snapshot = ProjectileInheritance.projectileSnapshot(projectile)
+            return ofSnapshot(projectile, defender, attackerSnapshot = snapshot) { pcb ->
                 pcb += ProjectileComponent(
-                    TriggerComponent(shooter, AssiyaAPI.getSnapshot(shooter)),
+                    TriggerComponent(shooter, ProjectileInheritance.shooterSnapshot(shooter)),
                     pcb[TriggerComponent]!!,
                     force
                 )
@@ -459,13 +459,12 @@ class DamageProcessor(
             attackerSnapshot: AttributeEngineSnapshot = AssiyaAPI.getSnapshot(attacker),
             builder: Consumer<ProcessorComponentBuilder>? = null
         ): DamageProcessor {
-            return DamageProcessor(subscribers) { pcb ->
-                pcb += BukkitProcessor.defaults()
-                pcb += TriggerComponent(attacker, attackerSnapshot)
-                pcb += TargetLazyComponent()
-                pcb += DamageMultipleComponent()
-                builder?.accept(pcb)
-            }
+            val pcb = BukkitProcessor.defaults()
+            pcb += TriggerComponent(attacker, attackerSnapshot)
+            pcb += TargetLazyComponent()
+            pcb += DamageMultipleComponent()
+            builder?.accept(pcb)
+            return DamageProcessor(pcb.build(), subscribers)
         }
 
     }

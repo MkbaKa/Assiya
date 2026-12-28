@@ -15,16 +15,18 @@
 | 方法 | 说明 |
 | --- | --- |
 | `getSession(entity)` / `getSession(uuid)` | 查询已有会话，不存在返回 `null` |
-| `getSessionOrCreate(entity, withAttribute = true)` | 取得会话，不存在时创建；`withAttribute` 为 `true` 时初始化属性并刷新一次装备 |
-| `getSnapshot(entity)` | 读取实体最近一次计算出的属性快照，无会话时返回空快照 |
+| `getSessionOrCreate(entity, withAttribute = true, refreshEquipment = true)` | 取得会话，不存在时创建。首次初始化属性时可用 `refreshEquipment = false` 跳过装备刷新 |
+| `getSnapshot(entity)` | 读取最近一次已发布的快照。没有会话或尚未初始化属性时返回空快照 |
 
-`withAttribute` 只在首次初始化时生效，已有属性的会话不会重复初始化。
+已有属性的会话不会重复初始化，也不会因再次调用 `getSessionOrCreate` 而刷新装备。
 
 ## 装备刷新
 
 | 方法 | 说明 |
 | --- | --- |
 | `refreshEquipment(entity, vararg changedSlots)` | 重新读取实体的装备属性；不传槽位时刷新全部槽位 |
+
+此方法只提交刷新请求。等待期间的多次请求会合并变动槽位，沿用首次请求的读取时间。开始读取后的变动会进入下一轮。在新结果发布前调用 `getSnapshot` 仍会得到旧值，详见[换装后的生效时间](../../guide/quick-start.md#换装后的生效时间)。
 
 ## 属性文本解析
 
@@ -36,7 +38,7 @@
 
 ## 增加属性
 
-所有 `addAttribute` 都会把属性作为一个具名"属性源"（`sourceId`）加入会话。`priority` 为来源优先级，`lifeCycle` 控制来源生命周期（`Stable` 或 `Temporary(duration)`），`triggerEvent` 控制这次刷新是否派发属性更新事件。
+所有 `addAttribute` 都会把属性作为一份具名的属性源（`sourceId`）加入会话。`priority` 为来源优先级，`lifeCycle` 控制来源生命周期（`Stable` 或 `Temporary(duration)`）。`triggerEvent` 只控制这次刷新是否派发属性更新事件。临时来源到期时会单独触发一次[属性更新](../../tutorial/trigger-update.md)，不受添加时的 `triggerEvent` 影响。
 
 | 重载 | 输入 |
 | --- | --- |

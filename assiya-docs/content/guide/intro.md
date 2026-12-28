@@ -39,6 +39,18 @@ Assiya 一款基于 Kotlin 编写、且**完全开源**的属性系统
 - 从 [Github Release](https://github.com/MkbaKa/Assiya/releases) 下载插件
 - 关闭服务器，安装后尝试[为物品添加属性](./quick-start)
 
+## 升级已有服务器
+
+关闭服务器并备份 `plugins/Assiya/`。替换插件后，已有脚本会保留。请从新版本的插件 JAR 中取出下表三个文件，同步到 `plugins/Assiya/` 下的对应路径。改过脚本的服主可以对照合并，保留自己的逻辑。
+
+| 文件 | 使用新版脚本后生效的行为 |
+| --- | --- |
+| `scripts/handler/damage.groovy` | 按类型决定是否继承射手属性，让刚发射就命中的投射物也能读取发射时的属性 |
+| `scripts/feature/CombatStateListener.groovy` | 在 Folia 上分别为跨区的射手和受击玩家处理入战 |
+| `scripts/attribute/fight/attack.groovy` | 按消息模板实际使用的变量计算伤害文本。旧脚本仍可用 `Map` 传入变量，但会提前计算这些值 |
+
+旧版 `config.yml` 缺少[类型排除列表](../config/defaults.md#按实体类型设置默认属性和投射物继承)时会采用默认值。需要让雪球等投射物继续继承射手属性的服务器，请在启动前调整列表。
+
 ## 目录结构
 
 ```text

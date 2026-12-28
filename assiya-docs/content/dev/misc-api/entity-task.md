@@ -4,7 +4,7 @@
 
 ## 注册任务
 
-先用 `registerTask` 注册一个 `taskId` 对应的行为，之后才能运行：
+先注册 `taskId` 对应的行为，再运行任务。Java 和 Groovy 可以使用 `registerTask` 传入 `BiConsumer`。Kotlin 还可以使用 `registerTaskKt`，任务正文支持挂起，`onTerminate` 仍是普通函数。
 
 | 参数 | 说明 |
 | --- | --- |
@@ -53,10 +53,10 @@ import github.mkbaka.assiya.platform.bukkit.api.EntityTaskAPI
 import org.bukkit.entity.Player
 
 fun registerBleedTask() {
-    EntityTaskAPI.registerTask(
+    EntityTaskAPI.registerTaskKt(
         "example:bleed",
         task = { entity, params ->
-            val damage = params["damage"] as? Double ?: return@registerTask
+            val damage = params["damage"] as? Double ?: return@registerTaskKt
             (entity as? org.bukkit.entity.LivingEntity)?.damage(damage)
         }
     )

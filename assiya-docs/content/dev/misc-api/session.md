@@ -7,7 +7,9 @@
 | 方法 | 说明 |
 | --- | --- |
 | `AssiyaAPI.getSession(entity)` / `getSession(uuid)` | 查询已有会话，不存在返回 `null` |
-| `AssiyaAPI.getSessionOrCreate(entity, withAttribute = true)` | 取得会话，不存在时创建 |
+| `AssiyaAPI.getSessionOrCreate(entity, withAttribute = true, refreshEquipment = true)` | 取得会话，不存在时创建。后两个参数控制属性初始化与首次装备刷新 |
+
+`AssiyaSessionInitEvent` 触发时，已经可以通过 `getSession(entity)` 取得同一会话。其他线程查到会话时，这个事件可能仍在执行。需要操作属性时请先检查 `hasAttribute`，或监听 `AttributeSessionInitEvent`。属性初始化完成时，首次装备刷新可能仍在等待。
 
 ## AssiyaSession 成员
 
@@ -36,7 +38,7 @@
 | `submit(vararg actions)` | 向属性引擎提交调度操作 |
 | `isClosed` / `close()` | 是否已关闭 / 关闭 |
 
-默认属性源 id 为 `assiya:default-attributes`，取值来自配置中的玩家与实体默认属性，优先级取 `default-attributes-priority`。
+默认属性源 id 为 `assiya:default-attributes`，优先级取 `default-attributes.priority`，默认值为 `80`。哪些实体会自动获得这份来源，见[默认属性与投射物继承](../../config/defaults.md#按实体类型设置默认属性和投射物继承)。非活体调用 `refreshDefaultAttributes()` 不会添加或移除该来源。
 
 ## 伤害上下文栈
 

@@ -15,7 +15,7 @@ Assiya 用 `Processor`（处理器）表示一次任务的执行过程，用 `Co
 
 `defaults()` 会放入 `CallbackComponent`、`CancellableAttributeComponent`、`CancellableComponent`、`CustomDataComponent`。
 
-具体处理器的 `process()` 一般先向 `HandlerRegistry` 发布，再调用 `CallbackComponent` 的回调。
+伤害、治疗、击杀和定时处理器的 `process()` 先向 `HandlerRegistry` 发布，再调用 `CallbackComponent` 的回调。属性更新的回调要等本轮快照发布成功。
 
 ## WrappedProcessor
 
@@ -39,7 +39,14 @@ Assiya 用 `Processor`（处理器）表示一次任务的执行过程，用 `Co
 | `TimerProcessor` | `of(entity, snapshot, subscribers)` | 定时触发 |
 | `UpdateProcessor` | `of(session, context)` | 属性更新 |
 
-`UpdateProcessor` 提供所属 `session` 和本轮 `context`，并直接实现 `AttributeContainer`。使用 `processor.getValue(...)` 读取本轮属性，使用 `processor.context` 修改本轮来源；这些操作不要求实体在线。`processor.session.owner` 返回当前绑定的实体，可能为 null。工厂仅在 owner 存在时添加 `TriggerComponent`，它与处理器共享同一属性容器。
+`UpdateProcessor` 实现 `AttributeContainer`。工厂仅在 `session.owner` 存在时添加 `TriggerComponent`，它与处理器共享同一属性容器。
+
+| 读取时机 | `processor.getValue(...)` | `TriggerComponent.snapshot` |
+| --- | --- | --- |
+| `AttributeUpdateEvent.Pre` 中执行 `onUpdate` | 本轮草稿和已添加的临时贡献 | 上一次已发布的快照 |
+| 本轮更新回调 | 正式提交的属性和本轮临时贡献 | 本轮已发布的快照，不含处理器临时贡献 |
+
+在 `onUpdate` 中用 `processor.context` 修改来源。引擎成功发布快照后，在 `AttributeUpdateEvent.Post` 之前按登记顺序调用回调。整轮取消、提交失败，或所有删除都被否决且没有其他来源变更时，不执行本轮回调。单独调用 `UpdateProcessor.process()` 只会分发订阅，无法代替引擎提交。
 
 `UpdateProcessor` 和 `TimerProcessor` 都提供 `launch(entity, action)`，将实体操作放到对应实体上下文执行。Java/Groovy 使用 `Consumer<E>`，Groovy 静态编译时可写成 `processor.<Player> launch(player) { Player entity -> ... }`；Kotlin 也可传入挂起代码块。后台逻辑应在调度前取得本轮属性数值，避免在异步执行的实体操作中继续修改本轮 `context`。
 
@@ -68,6 +75,8 @@ Assiya 用 `Processor`（处理器）表示一次任务的执行过程，用 `Co
 | `VanillaAttributesComponent` | 原版属性操作入口 |
 
 `TriggerComponent`、`TargetDefaultComponent`、`TargetLazyComponent` 都实现 `EntityProcessorComponent`（提供 `entity`、`snapshot`、`session`）与 `AttributeContainer`，可在处理过程中读取或临时修改属性。
+
+投射物伤害中，顶层 `TriggerComponent` 与 `ProjectileComponent.projectile` 都表示投射物，按[命中时的读取顺序](../../tutorial/trigger-attack.md#投射物命中时的属性)取得快照。`ProjectileComponent.shooter` 表示射手，提供命中时射手已发布的快照。射手可能已离开当前区域，访问其实时状态前请切换到射手所属线程。
 
 ## 示例
 

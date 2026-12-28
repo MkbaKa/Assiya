@@ -54,9 +54,7 @@ class Damage {
         ScriptListener.create(EntityDamageByEntityEvent)
                 .setEventPriority(EventPriority.NORMAL)
                 .setIgnoreCancelled(true)
-                .setHandler { EntityDamageByEntityEvent event ->
-                    handle(event)
-                }
+                .setHandler(new DamageListener())
                 .register()
 
         ScriptListener.create(EntityDamageByEntityEvent)
@@ -64,6 +62,13 @@ class Damage {
                 .setIgnoreCancelled(false)
                 .setHandler(new Cleanup())
                 .register()
+    }
+
+    private static final class DamageListener implements Consumer<EntityDamageByEntityEvent> {
+        @Override
+        void accept(EntityDamageByEntityEvent event) {
+            Damage.handle(event)
+        }
     }
 
     private static final class Cleanup implements Consumer<EntityDamageByEntityEvent> {
@@ -77,12 +82,12 @@ class Damage {
         }
     }
 
-    private static final class Setup implements Consumer<ProcessorComponentBuilder> {
+    private static final class DamageComponents implements Consumer<ProcessorComponentBuilder> {
         final EntityDamageByEntityEvent event
         final double vanilla
         final Float force
 
-        Setup(EntityDamageByEntityEvent event, double vanilla, Float force) {
+        DamageComponents(EntityDamageByEntityEvent event, double vanilla, Float force) {
             this.event = event
             this.vanilla = vanilla
             this.force = force
@@ -127,14 +132,14 @@ class Damage {
             if (force == null) force = 1.0f
 
             processor = DamageProcessor.ofProjectile(
-                    projectile, defender, shooter as LivingEntity, force, new Setup(event, vanillaDamage, force)
+                    projectile, defender, shooter as LivingEntity, force, new DamageComponents(event, vanillaDamage, force)
             )
         } else {
             // 正常攻击伤害
             if (!(event.damager instanceof LivingEntity)) return
 
             LivingEntity attacker = (LivingEntity) event.damager
-            processor = DamageProcessor.of(attacker, defender, new Setup(event, vanillaDamage, null))
+            processor = DamageProcessor.of(attacker, defender, new DamageComponents(event, vanillaDamage, null))
         }
 
         // 由普通攻击触发的 processor 保留到 MONITOR 再清理

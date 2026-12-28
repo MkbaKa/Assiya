@@ -119,7 +119,7 @@ open class DefaultAttributeEngine(
 
         try {
             ensureOpen()
-            send(batch)
+            send(batch.freeze())
         } catch (cause: Throwable) {
             visitReplies(batch) { it.completeExceptionally(cause) }
             throw cause

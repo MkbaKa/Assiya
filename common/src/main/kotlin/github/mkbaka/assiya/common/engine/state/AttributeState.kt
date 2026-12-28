@@ -12,10 +12,19 @@ class AttributeState<T : Any>(
     private val capture: Capture<T>
 ) {
 
-    private val contributors = linkedMapOf<String, Contributor<T>>()
+    private var contributors = linkedMapOf<String, Contributor<T>>()
+    private var shared = false
+
+    private fun writable(): MutableMap<String, Contributor<T>> {
+        if (shared) {
+            contributors = LinkedHashMap(contributors)
+            shared = false
+        }
+        return contributors
+    }
 
     fun put(info: AttributeSourceInfo, status: Status<T>) {
-        contributors[info.sourceId] = Contributor(
+        writable()[info.sourceId] = Contributor(
             priority = info.priority,
             sequence = info.sequence,
             status = status
@@ -26,13 +35,15 @@ class AttributeState<T : Any>(
 
     fun sourceIds(): List<String> = contributors.keys.toList()
 
-    fun remove(sourceId: String) = contributors.remove(sourceId) != null
+    fun remove(sourceId: String) = writable().remove(sourceId) != null
 
     fun isEmpty() = contributors.isEmpty()
 
     fun copy(): AttributeState<T> {
         return AttributeState(capture).also { result ->
-            result.contributors.putAll(contributors)
+            shared = true
+            result.shared = true
+            result.contributors = contributors
         }
     }
 

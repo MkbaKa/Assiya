@@ -25,7 +25,7 @@ class AttributeUpdateContext(
 
     fun submit(patch: AttributeSourcePatch) {
         val accepted = patch.copy(
-            attributes = patch.attributes.toMap()
+            attributes = patch.attributes.freezeValues()
         )
 
         workingState.update(accepted)
@@ -59,7 +59,7 @@ class AttributeUpdateContext(
             return
         }
 
-        val accepted = attributes.toMap()
+        val accepted = attributes.freezeValues()
         workingState.modify(sourceId, accepted, priority)
 
         commands += AttributeEngineAction.ModifySource(

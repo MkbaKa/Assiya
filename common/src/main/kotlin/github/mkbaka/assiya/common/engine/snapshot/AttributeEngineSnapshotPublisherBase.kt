@@ -3,6 +3,7 @@ package github.mkbaka.assiya.common.engine.snapshot
 import github.mkbaka.assiya.common.engine.state.AttributeState
 import github.mkbaka.assiya.common.source.AttributeSourceInfo
 
+import java.util.Collections
 import java.util.concurrent.atomic.AtomicReference
 
 
@@ -85,8 +86,8 @@ open class AttributeEngineSnapshotPublisherBase :
         }
 
         return AttributeEngineSnapshot(
-            attributes = attributes,
-            sources = sources
+            attributes = Collections.unmodifiableMap(attributes),
+            sources = Collections.unmodifiableMap(sources)
         )
     }
 

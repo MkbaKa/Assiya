@@ -45,6 +45,23 @@ class ConfigGlobal(
 
     val DEFAULT_ATTRIBUTES_PRIORITY = section.getInt("default-attributes.priority", 80)
 
+    val DEFAULT_ATTRIBUTES_EXCLUDED_ENTITY_TYPES = excludedTypes(
+        "default-attributes.excluded-entity-types",
+        "minecraft:armor_stand"
+    )
+
+    val PROJECTILE_INHERITANCE_EXCLUDED_TYPES = excludedTypes(
+        "projectile-inheritance.excluded-types",
+        "minecraft:snowball",
+        "minecraft:egg",
+        "minecraft:ender_pearl",
+        "minecraft:experience_bottle"
+    )
+
+    private fun excludedTypes(path: String, vararg defaults: String): Set<String> = buildSet {
+        if (section.contains(path)) addAll(section.getStringList(path)) else addAll(defaults)
+    }
+
     @Volatile
     var DEFAULT_ATTRIBUTES_PLAYER: AttributeParsedSource? = null
         private set
